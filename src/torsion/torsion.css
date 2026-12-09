@@ -1,0 +1,62 @@
+.torsion-work{padding:clamp(12px,3vw,28px)}.torsion-work form{display:grid;gap:14px}.torsion-fields{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:10px 0}.torsion-fields label{display:grid;gap:4px}.torsion-fields input,.torsion-fields select{padding:6px;border:1px solid #aebfb8;border-radius:5px;max-width:100%}.torsion-fields input{width:9rem}.torsion-scroll{overflow:auto;max-height:22rem}.torsion-work .selected{background:#e5f2ed}.torsion-work form>button{justify-self:start}
+
+.shaft-picker{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px}.shaft-picker button{min-width:0}.shaft-picker button[aria-pressed=true]{outline:2px solid currentColor}.shaft-picker svg,.shaft-preview svg{display:block;width:100%;text-anchor:middle}.shaft-picker text{font:10px Georgia,serif;fill:currentColor}.shaft-preview{max-width:760px;text-align:center}.shaft-preview svg{font:13px Georgia,serif}.shaft-bearings{display:flex;flex-wrap:wrap;gap:12px}
+.shaft-preview svg [role=button]{cursor:pointer}.shaft-preview svg [role=button]:is(:focus,:hover){stroke:#146b56}
+
+.torsion-report {
+  max-width: 170mm;
+  margin: 16px auto;
+  font: 11pt/1.35 Georgia, serif;
+  color: #191919;
+  overflow-wrap: anywhere;
+}
+.torsion-report-heading { border-bottom: 1px solid #9daeb7; margin-bottom: 10px; padding-bottom: 8px; }
+.torsion-report h1 { margin: 0 0 3px; font-size: 19pt; }
+.torsion-report-heading p { margin: 0; color: #374e5a; }
+.torsion-report h2 { font-size: 14pt; break-after: avoid; margin: 14px 0 6px; }
+.torsion-report h3 { font-size: 11pt; break-after: avoid; margin: 0 0 3px; }
+.torsion-report p { margin: 6px 0; }
+.torsion-report .torsion-report-heading p { margin: 0; }
+.torsion-report svg { display: block; width: 100%; font: 14px Arial, sans-serif; text-anchor: middle; fill: #1b2b35; }
+.torsion-report .torsion-svg-title { font-size: 15px; font-weight: bold; text-anchor: start; }
+.torsion-report figure { break-inside: avoid; margin: 0; }
+.torsion-report table { width: 100%; border-collapse: collapse; font-size: 10pt; font-variant-numeric: tabular-nums; }
+.torsion-report th, .torsion-report td { border: 1px solid #b6bfc4; text-align: center; padding: 3px 4px; white-space: normal; }
+.torsion-report thead th { background: #e9eff2; }
+.torsion-solution { break-before: page; }
+.torsion-equation { font-variant-numeric: lining-nums tabular-nums; }
+.torsion-fields-block { break-inside: avoid; padding: 5px 8px; margin: 5px 0; border-left: 2px solid #b6c4cd; }
+.torsion-fields-block p, .torsion-substitutions p { margin: 2px 0; }
+.torsion-report[data-appearance="alternative"] .torsion-report-heading {
+  background: #edf4f0;
+  border-bottom: 0;
+  border-left: 4px solid #346250;
+  padding: 8px 12px;
+  margin-bottom: 14px;
+}
+.torsion-report[data-appearance="alternative"] :is(h1, h2, h3) {
+  color: #233e32;
+  font-family: Arial, sans-serif;
+}
+.torsion-report[data-appearance="alternative"] h2 {
+  margin: 18px 0 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #c1d3c8;
+}
+.torsion-report[data-appearance="alternative"] .torsion-svg-title { fill: #233e32; }
+.torsion-report[data-appearance="alternative"] :is(th, td) {
+  border: 0;
+  border-bottom: 1px solid #c1d3c8;
+  padding: 5px 6px;
+}
+.torsion-report[data-appearance="alternative"] thead th { background: #e1ece6; }
+.torsion-report[data-appearance="alternative"] tbody tr:nth-child(even) { background: #f3f7f5; }
+.torsion-report[data-appearance="alternative"] .torsion-fields-block {
+  border-color: #9ab6a7;
+  margin: 8px 0;
+  padding: 6px 10px;
+}
+@media print {
+  @page { size: A4; margin: 20mm; }
+  .torsion-report { margin: 0 auto; }
+}

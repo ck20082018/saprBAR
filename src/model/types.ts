@@ -1,3 +1,4 @@
+import type {BeamStudy} from "../beams/beamStudy";
 import type {SectionGeometry} from "../sections/types";
 export const PROJECT_SCHEMA_VERSION = "1.0.0" as const;
 export const APP_VERSION = "0.1.0" as const;
@@ -148,6 +149,7 @@ export interface LegacyExportSettings {
 }
 
 export interface Project {
+  beamStudy?: BeamStudy;
   legacyExport?: LegacyExportSettings;
   schemaVersion: typeof PROJECT_SCHEMA_VERSION;
   appVersion: string;

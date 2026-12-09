@@ -10,6 +10,8 @@ coverage/
 # Local archive: old versions, exercises and exported reports
 /gitignore/
 /output/
+/tmp/lab-review/
+/5 балка с подбором/
 
 # Local environment files (keep the template)
 .env

@@ -1,3 +1,4 @@
+import {assertBeamStudy} from "../beams/beamStudy";
 import {assertSectionGeometry} from "../sections/calculate";
 import { PROJECT_SCHEMA_VERSION, type Project, type ValidationDiagnostic } from "./types";
 import { validateProject } from "./validation";
@@ -151,6 +152,10 @@ function validateShape(data: unknown): asserts data is Project {
   if (data.analysisSettings.solverVersion !== null) throw new ProjectFormatError("analysisSettings.solverVersion: в текущей версии ожидалось null.");
   requireNumber(data.analysisSettings.singularityTolerance, "analysisSettings.singularityTolerance");
 
+  if (data.beamStudy !== undefined) {
+    try { assertBeamStudy(data.beamStudy); }
+    catch (error) { throw new ProjectFormatError(error instanceof Error ? error.message : "Ошибка настроек балки."); }
+  }
   if (data.legacyExport !== undefined) {
     requireRecord(data.legacyExport, "legacyExport");
     requireString(data.legacyExport.profile, "legacyExport.profile");

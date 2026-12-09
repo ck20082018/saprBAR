@@ -1,0 +1,47 @@
+.beam-report {
+  max-width: 170mm;
+  margin: 20px auto;
+  padding: 12px;
+  color: #171717;
+  background: white;
+  font: 12pt/1.35 "Times New Roman", serif;
+}
+.beam-report h1 { font-size: 18pt; margin: 0 0 8pt; }
+.beam-report h2 { font-size: 14pt; margin: 10pt 0 4pt; }
+.beam-report p, .beam-report ul { margin: 0 0 4pt; }
+.beam-report table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+.beam-report th, .beam-report td { border: 1px solid #aaa; padding: 4pt; text-align: right; }
+.beam-report th { background: #eee; }
+.beam-report .beam-table { overflow: visible; }
+.beam-report figure { margin: 7pt 0; break-inside: avoid; }
+.beam-report figcaption { font-weight: bold; }
+.beam-report svg { display: block; width: 100%; font-size: 13px; }
+.beam-report-graphics { break-before: page; }
+@page { size: A4; margin: 20mm; }
+@media print {
+  .beam-report { padding: 0; margin: 0; }
+  .beam-report :is(h1,h2) { break-after: avoid; }
+  .beam-report tr { break-inside: avoid; }
+}
+.beam-report .beam-exact-interval, .beam-report .beam-report-peak { break-inside: avoid; }
+.beam-report .beam-exact-interval h3 { font-size: 11pt; margin: 5pt 0 2pt; }
+.beam-report .beam-exact-interval p { margin-bottom: 2pt; }
+.beam-fraction {
+  display: inline-flex;
+  flex-direction: column;
+  text-align: center;
+  vertical-align: middle;
+  line-height: 1.12;
+  padding-inline: .12em;
+  margin-block: .1em;
+}
+.beam-fraction > :first-child { border-bottom: 1px solid currentColor; }
+.beam-fraction > span { padding-inline: .15em; }
+.beam-sizing-step { break-inside: avoid; margin-block: 10px; }
+.beam-sizing-step h3 { margin: 0 0 4px; font-size: 11pt; }
+.beam-sizing-report .beam-section-icon { width: 30px; display: inline-block; vertical-align: middle; }
+.beam-sizing-report .beam-sizing-table :is(td, th) { white-space: normal; font-size: 8pt; padding: 3px; }
+.beam-sizing-report .beam-sizing-table :is(td, th) { background: transparent; color: #171717; }
+.beam-source-link:any-link { color: inherit; text-decoration: underline; }
+.beam-sizing-table td:last-child { min-width: 5em; }
+.beam-sizing-table tr { break-inside: avoid; }

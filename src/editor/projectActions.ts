@@ -1,4 +1,4 @@
-import { APP_VERSION, PROJECT_SCHEMA_VERSION, type EntityId, type Project } from "../model";
+import { APP_VERSION, PROJECT_SCHEMA_VERSION, serializeProject, type EntityId, type Project } from "../model";
 
 export type Selection = { kind: "node" | "element"; id: EntityId } | null;
 
@@ -47,3 +47,5 @@ export function removeSelection(project: Project, selection: Selection): Project
   });
   return project;
 }
+
+export function downloadProject(project: Project): void { const blob=new Blob([serializeProject(project)],{type:"application/json;charset=utf-8"});const url=URL.createObjectURL(blob);const anchor=document.createElement("a");anchor.href=url;anchor.download=`${project.metadata.title.trim().replaceAll(/[^\p{L}\p{N}-]+/gu,"-")||"project"}.saprbar.json`;anchor.click();URL.revokeObjectURL(url); }

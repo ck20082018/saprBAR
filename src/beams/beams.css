@@ -1,0 +1,26 @@
+.beam-workspace { padding: clamp(12px, 3vw, 28px); }
+.beam-workspace h1 { margin: 0; }
+.beam-form, .beam-results { display: grid; gap: 12px; }
+.beam-row { display: flex; gap: 8px 12px; align-items: end; flex-wrap: wrap; }
+.beam-row label { display: grid; gap: 4px; max-width: 100%; }
+.beam-row input { width: 10rem; max-width: 100%; }
+.beam-row select { max-width: 100%; }
+.beam-inputs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 12px; }
+.beam-workspace fieldset { min-width: 0; margin: 0; border: 1px solid #cbd7d1; padding: 12px; border-radius: 8px; }
+.beam-workspace fieldset .beam-row { margin-bottom: 8px; }
+.beam-form > button { justify-self: start; }
+.beam-figure { margin: 12px 0; max-width: 900px; }
+.beam-figure figcaption { font-weight: 700; }
+.beam-figure svg { width: 100%; display: block; font-size: 13px; }
+.beam-results :is(h2, p, ul) { margin-block: 0; }
+.beam-table { overflow-x: auto; }
+.beam-table table { width: 100%; text-align: right; }
+.beam-table th, .beam-table td { padding: 6px; border-bottom: 1px solid #cbd7d1; }
+.beam-workspace > .panel-title { padding: 0 0 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.beam-row :is(input, select) { padding: 7px; border: 1px solid #bac3be; border-radius: 6px; background: #fff; }
+.beam-workspace [role="alert"] { color: #9d3025; }
+.beam-methodology table caption { text-align: left; font-weight: 700; padding: 6px 0; }
+.beam-methodology .beam-variant-selected { background: #e5f2ed; }
+.beam-sizing-controls { display: grid; gap: 12px; }
+.beam-sizing-controls details { margin: 4px 0; }
+.beam-sizing-report p { margin: 6px 0; }
