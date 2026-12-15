@@ -1,12 +1,16 @@
+import {type MouseEvent} from "react";
 import {interiorZeros,type BeamFeatures,type BeamPosition} from "./beamFeatures";
 import {useNumberFormat} from "../display/NumberFormat";
 import {beamOrdinate, type BeamInput, type BeamInterval, type BeamLoad} from "./solveBeam";
 import {exactOrdinate, type NormalizedSuccess} from "./solveNormalizedBeam";
-import {fractionLabel, zero} from "./rational";
+import {Fraction, fractionLabel, zero} from "./rational";
 import {sectionName, beamPointName, scaled} from "./NormalizedDetails";
 
+export type BeamEditTarget = {kind:"support"|"hinge"|"load";index:number};
+
 type Reaction={x:number;kind:"force"|"couple";value:number};
-const width=880,left=72,right=808;
+export const beamView = {width:880,left:72,right:808};
+const {width,left,right}=beamView;
 const axis=133;
 const ascending=(a:number,b:number)=>a-b;
 const unique=(v:number[])=>[...new Set(v)].sort(ascending);
@@ -33,41 +37,52 @@ function momentPair(x:number,y:number,counterclockwise:boolean) {
 }
 
 // Place labels in available boxes, using a leader when a label leaves its anchor.
-function Labels({items,limit}: {items:{x:number;y:number;text:string;below?:boolean}[];limit:number}) {
+export function Labels({items,limit,minimum=13}: {items:{x:number;y:number;text:string;below?:boolean}[];limit:number;minimum?:number}) {
   const boxes:{x:number;y:number;w:number}[]=[];
-  return <g fontSize="12">{items.map((p,i)=>{
+  const placed=items.map(p=>{
     const w=Math.max(18,p.text.length*7+4);
     const dy=p.below?17:-10;
     const candidates=Array.from({length:18},(_,row)=>[0,1,-1,2,-2,3,-3].map(col=>[
       Math.max(w/2,Math.min(width-w/2,p.x+col*21)),
-      Math.max(13,Math.min(limit,p.y+dy+(p.below?1:-1)*(row%2===0?row/2:-(row+1)/2)*15))
+      Math.max(minimum,Math.min(limit,p.y+dy+(p.below?1:-1)*(row%2===0?row/2:-(row+1)/2)*15))
     ] as const)).flat();
     const [x,y]=candidates.find(([x,y])=>boxes.every(b=>Math.abs(y-b.y)>=14||Math.abs(x-b.x)>=(w+b.w)/2))??candidates[0]!;
     boxes.push({x,y,w});
-    return <g key={i}>
-      {(Math.abs(p.x-x)>6||Math.abs(p.y+dy-y)>5)&&<path d={`M${p.x} ${p.y}L${x} ${y+(y<p.y?3:-11)}`} stroke="#777" strokeWidth=".65" fill="none"/>}
-      <text x={x} y={y} textAnchor="middle" stroke="white" strokeWidth="3" paintOrder="stroke">{p.text}</text>
-    </g>;
-  })}</g>;
+    return {p,x,y,leader:Math.abs(p.x-x)>6||Math.abs(p.y+dy-y)>5};
+  });
+  return <g fontSize="12">
+    {placed.map(({p,x,y,leader},i)=>leader&&<path key={i} d={`M${p.x} ${p.y}L${x} ${y+(y<p.y?3:-11)}`} stroke="#777" strokeWidth=".65" fill="none"/>)}
+    {placed.map(({p,x,y},i)=><text key={i} x={x} y={y} textAnchor="middle" stroke="white" strokeWidth="3" paintOrder="stroke">{p.text}</text>)}
+  </g>;
 }
 
-export function BeamGraphics({input,intervals=[],reactions=[],exact,features,view="all"}: {
+export function BeamGraphics({input,intervals=[],reactions=[],exact,features,view="all",caption="Расчётная схема",unitSystem,target,onPick,extraGuides=[],motion=false,coefficientInput,edit}: {
   input:BeamInput;intervals?:BeamInterval[];reactions?:Reaction[];exact?:NormalizedSuccess|undefined;features?:BeamFeatures|undefined;view?:"all"|"scheme"|"epures";
+  caption?:string;unitSystem?:"vertical"|"rotation";target?:number|undefined;onPick?:(x:number)=>void;extraGuides?:number[];motion?:boolean;
+  coefficientInput?:BeamInput<string>|undefined;
+  edit?:{selected:BeamEditTarget|null;select?:(target:BeamEditTarget)=>void}|undefined;
 }) {
   const {n}=useNumberFormat();
   const {length}=input;
   if(!Number.isFinite(length)||length<=0)return null;
   const inRange=(v:number)=>Number.isFinite(v)&&v>=0&&v<=length;
-  const supports=input.supports.filter(s=>inRange(s.x));
-  const hinges=input.hinges.filter(inRange);
-  const pointName=(x:number)=>beamPointName(x,supports.map(s=>s.x),hinges);
-  const loads=input.loads.filter(l=>inRange(l.x)&&Number.isFinite(l.value)&&(l.kind!=="uniform"||inRange(l.end)&&l.end>l.x));
-  const stations=unique([0,length,...supports.map(s=>s.x),...hinges,...loads.flatMap(l=>l.kind==="uniform"?[l.x,l.end]:[l.x])]);
+  const supports=input.supports.map((s,index)=>({...s,index})).filter(s=>inRange(s.x));
+  const hinges=input.hinges.map((x,index)=>({x,index})).filter(h=>inRange(h.x));
+  const pointName=(x:number)=>beamPointName(x,supports.map(s=>s.x),hinges.map(h=>h.x));
+  const loads=input.loads.map((l,index)=>({...l,index}))
+    .filter(l=>inRange(l.x)&&Number.isFinite(l.value)&&(l.kind!=="uniform"||inRange(l.end)&&l.end>l.x));
+  const stations=unique([0,length,...supports.map(s=>s.x),...hinges.map(h=>h.x),...loads.flatMap(l=>l.kind==="uniform"?[l.x,l.end]:[l.x])]);
   const roots=intervals.flatMap(i=>{
     const s=-i.q/i.p;
     return s>0&&s<i.end-i.x?[i.x+s]:[];
   });
-  const exactStations=exact?[...exact.intervals.map(i=>i.x),exact.input.length]:[];
+  const parse=(v:string|undefined)=>{
+    try {return v===undefined?undefined:Fraction.parse(v);} catch {return undefined;}
+  };
+  const draftStations=coefficientInput?[zero, ...[coefficientInput.length,...coefficientInput.supports.map(s=>s.x),
+    ...coefficientInput.hinges,...coefficientInput.loads.flatMap(l=>l.kind==="uniform"?[l.x,l.end]:[l.x])]
+    .map(parse).filter(v=>v!==undefined)]:[];
+  const exactStations=exact?[...exact.intervals.map(i=>i.x),exact.input.length]:draftStations;
   const coordinates=(v:number)=>left+(right-left)*(v/length);
   const markerX=(v:number)=>exactStations.find(f=>near(f.number(),v));
   const lengthText=(a:number,b:number)=>{
@@ -79,18 +94,19 @@ export function BeamGraphics({input,intervals=[],reactions=[],exact,features,vie
     return x?scaled(x,"ℓ"):`${n(v)} м`;
   };
   const actionText=(l:BeamLoad|Reaction,index:number,reaction:boolean)=>{
-    const value=reaction?exact?.reactions[index]?.value:exact?.input.loads[index]?.value;
+    const value=reaction?exact?.reactions[index]?.value:exact?.input.loads[index]?.value??parse(coefficientInput?.loads[index]?.value);
+    if(unitSystem)return reaction?`${value??n(l.value)}${unitSystem==="rotation"&&l.kind==="force"?(exact?" / ℓ":" м⁻¹"):""}`:"1";
     const unit=l.kind==="force"?"кН":l.kind==="couple"?"кН·м":"кН/м";
     return value?scaled(value,l.kind==="force"?"qℓ":l.kind==="couple"?"qℓ²":"q"):`${n(l.value/1000)} ${unit}`;
   };
-  const peak=exact&&exact.extrema.find(v=>v.x.cmp(exact.peak.x)===0);
+  const peak=!motion&&exact&&exact.extrema.find(v=>v.x.cmp(exact.peak.x)===0);
   const peakX=peak?coordinates(peak.x.number()):undefined;
   const clearance=180, schemeHeight=peak?334:292;
   const dimensionY=268, sectionY=249;
   const railY=(value:number)=>clearance+(value>0?34:-34);
   const coupleX=(position:number,reaction:boolean)=>coordinates(position)-
     (reaction&&loads.some(l=>l.kind==="couple"&&l.x===position)?26:0);
-  const drawings=[...loads.map((l,i)=>({l,i,reaction:false})),...reactions.map((l,i)=>({l,i,reaction:true}))];
+  const drawings=[...loads.map(l=>({l,i:l.index,reaction:false})),...reactions.map((l,i)=>({l,i,reaction:true}))];
   const labels=drawings.filter(({l})=>l.value!==0).map(({l,i,reaction})=>{
     const name=reaction?`${l.kind==="couple"?"C":"R"}${pointName(l.x)}`:
       l.kind==="uniform"?`p${i+1}`:l.kind==="couple"?`M${i+1}`:`F${i+1}`;
@@ -101,19 +117,41 @@ export function BeamGraphics({input,intervals=[],reactions=[],exact,features,vie
     const x=l.kind==="couple"?coupleX(l.x,reaction)+(l.value>0?-10:10):coordinates(l.x);
     return {x,y:l.kind==="couple"?clearance-51:reaction?74:108,text:`${name} = ${actionText(l,i,reaction)}`};
   });
-  const guides=unique([...stations,...roots,...(features?.zeros.map(p=>p.x)??[])]);
+  const guides=unique([...stations,...roots,...(features?.zeros.map(p=>p.x)??[]),...extraGuides]);
   const position=(p:BeamPosition)=>p.exact?scaled(p.exact,"ℓ"):`${n(p.x)} ${exact?"ℓ":"м"}`;
+  const pick=(event:MouseEvent<SVGSVGElement>)=>{
+    const transform=event.currentTarget.getScreenCTM();
+    if(!onPick||!transform)return;
+    const px=new DOMPoint(event.clientX,event.clientY).matrixTransform(transform.inverse()).x;
+    const snap=stations.find(s=>Math.abs(coordinates(s)-px)<8);
+    onPick(snap??length*Math.max(0,Math.min(1,(px-left)/(right-left))));
+  };
+  function editing(kind:BeamEditTarget["kind"],index:number,label:string){
+    const select=edit?.select;
+    const active=edit?.selected?.kind===kind&&edit.selected.index===index;
+    return {
+      className:active?"beam-figure-selected":undefined,
+      ...(select?{role:"button",tabIndex:0,"aria-label":label,
+        onClick:()=>select({kind,index}),
+        onKeyDown:(event:React.KeyboardEvent)=>{
+          if(event.key==="Enter"||event.key===" "){event.preventDefault();select({kind,index});}
+        }}:{}),
+    };
+  }
   return <div className="beam-graphics">
-    {view!=="epures"&&<figure className="beam-figure"><figcaption>Расчётная схема</figcaption>
-      <svg viewBox={`0 0 ${width} ${schemeHeight}`} role="img" aria-label="Схема балки, опор, шарниров и нагрузок">
+    {view!=="epures"&&<figure className="beam-figure"><figcaption>{caption}</figcaption>
+      <svg viewBox={`0 0 ${width} ${schemeHeight}`} role={edit?"group":"img"} aria-label={edit?"Редактируемая схема балки":onPick?"Схема балки. Щёлкните для выбора точки перемещения":"Схема балки, опор, шарниров и нагрузок"}
+        onClick={onPick?pick:undefined} className={onPick?"motion-pick":undefined}>
         <g stroke="#aaa" strokeWidth=".7" strokeDasharray="4 4">
-          {guides.map((v,i)=><path data-projection={v} key={i} d={`M${coordinates(v)} ${clearance}V${schemeHeight}`}/>)}
+          {guides.map((v,i)=><path data-projection={v} key={i} d={`M${coordinates(v)} ${extraGuides.includes(v)?0:clearance}V${schemeHeight}`}/>)}
         </g>
         <path d={`M${left} ${clearance}H${right}`} stroke="black" strokeWidth="3"/>
+        {target!==undefined&&inRange(target)&&<g><path d={`M${coordinates(target)} 12V${clearance}`} stroke="#555" strokeDasharray="3 4"/><text x={coordinates(target)} y="13" textAnchor="middle">x</text></g>}
         {supports.map((s,i)=>{
           const x=coordinates(s.x);
-          const roller=input.supports.some(v=>v.fixed)||input.supports.findIndex(v=>!v.fixed)!==input.supports.indexOf(s);
-          return <g key={i} transform={`translate(${x} ${clearance})`} stroke="black" fill="white">
+          const roller=input.supports.some(v=>v.fixed)||input.supports.findIndex(v=>!v.fixed)!==s.index;
+          return <g key={i} {...editing("support",s.index,`${s.fixed?"Заделка":"Опора"} ${s.index+1}`)} transform={`translate(${x} ${clearance})`} stroke="black" fill="white">
+            {edit&&<rect x="-12" y="-19" width="31" height="44" fill="transparent" stroke="none"/>}
             {s.fixed?<path d="M0 -16V21 M0 -13l-8 6 M0 -4l-8 6 M0 5l-8 6 M0 14l-8 6"/>:<>
               <path d="M0 0l-9 14h18z"/>
               {roller&&<><circle cx="-5" cy="17" r="2.5"/><circle cx="5" cy="17" r="2.5"/></>}
@@ -122,31 +160,42 @@ export function BeamGraphics({input,intervals=[],reactions=[],exact,features,vie
             <text x="12" y="16" stroke="none" fill="black">{pointName(s.x)}</text>
           </g>;
         })}
-        {hinges.map(v=><g key={v}><circle cx={coordinates(v)} cy={clearance} r="5" fill="white" stroke="black"/>
-          {!supports.some(s=>s.x===v)&&<text x={coordinates(v)+8} y={clearance+16}>{pointName(v)}</text>}</g>)}
+        {hinges.map(({x,index})=><g key={index} {...editing("hinge",index,`Шарнир ${index+1}`)}>
+          {edit&&<circle cx={coordinates(x)} cy={clearance} r="10" fill="transparent"/>}
+          <circle cx={coordinates(x)} cy={clearance} r="5" fill="white" stroke="black"/>
+          {!supports.some(s=>s.x===x)&&<text x={coordinates(x)+8} y={clearance+16}>{pointName(x)}</text>}</g>)}
         {drawings.map(({l,i,reaction},j)=>{
           const x=coordinates(l.x);
-          if(!l.value)return null;
+          if(!l.value&&!edit)return null;
+          const part=reaction?{}:editing("load",i,`${l.kind==="force"?"Сила":l.kind==="couple"?"Момент":"Распределённая нагрузка"} ${i+1}`);
+          const draw=(d:string,attributes:{"data-load-kind"?:"couple"|"uniform";"data-direction":string;"data-reaction"?:string|undefined},strokeWidth:number)=>{
+            const drawing=<path key={j} {...attributes} d={d} fill="none" stroke="black" strokeWidth={strokeWidth}>
+              <title>{actionText(l,i,reaction)}</title></path>;
+            return edit&&!reaction?<g key={j} {...part}>
+              <path d={d} fill="none" stroke="transparent" strokeWidth="14"/>
+              {drawing}
+            </g>:drawing;
+          };
           const upper=reaction?78:125;
           const lower=clearance-(reaction?29:3);
-          if(l.kind==="couple")return <path key={j} data-load-kind="couple"
-            data-direction={l.value>0?"counterclockwise":"clockwise"}
-            d={momentPair(coupleX(l.x,reaction),clearance,l.value>0)} fill="none" stroke="black" strokeWidth="1.5">
-            <title>{actionText(l,i,reaction)}</title></path>;
+          if(!l.value)return <g key={j} {...part}>
+            <circle cx={x} cy={clearance-28} r="13" fill="transparent"/>
+            <text x={x} y={clearance-24} textAnchor="middle">{i+1}</text>
+          </g>;
+          if(l.kind==="couple")return draw(momentPair(coupleX(l.x,reaction),clearance,l.value>0),{
+            "data-load-kind":"couple","data-direction":l.value>0?"counterclockwise":"clockwise",
+          },1.5);
           if(l.kind==="uniform"){
             const end=coordinates(l.end), count=Math.max(1,Math.ceil((end-x)/23));
             const rail=railY(l.value);
-            return <path key={j} data-load-kind="uniform" data-direction={l.value>0?"up":"down"}
-              d={`M${x} ${rail}H${end}`+Array.from({length:count+1},(_,index)=>
-                arrow(x+(end-x)*index/count,rail,clearance)
-              ).join("")} fill="none" stroke="black" strokeWidth="1">
-              <title>{actionText(l,i,reaction)}</title></path>;
+            return draw(`M${x} ${rail}H${end}`+Array.from({length:count+1},(_,index)=>
+              arrow(x+(end-x)*index/count,rail,clearance)
+            ).join(""),{"data-load-kind":"uniform","data-direction":l.value>0?"up":"down"},1);
           }
           const at=x+(reaction?-4:0);
-          return <path key={j} data-reaction={reaction?pointName(l.x):undefined}
-            data-direction={l.value>0?"up":"down"}
-            d={l.value>0?arrow(at,lower,upper):arrow(at,upper,lower)} fill="none" stroke="black" strokeWidth={reaction?1.8:1.3}>
-            <title>{actionText(l,i,reaction)}</title></path>;
+          return draw(l.value>0?arrow(at,lower,upper):arrow(at,upper,lower),{
+            "data-reaction":reaction?pointName(l.x):undefined,"data-direction":l.value>0?"up":"down",
+          },reaction?1.8:1.3);
         })}
         <Labels items={labels} limit={sectionY-9}/>
         <g stroke="#555" fill="none" strokeWidth=".8">

@@ -134,3 +134,18 @@ it("различает нули внутри и на концах и не объ
   expect(empty.ranges).toHaveLength(0);
   expect(empty.peaks).toHaveLength(0);
 });
+
+it("учитывает оба знака допуска при подборе и сохраняет запас прочности",()=>{
+  const desired=moment/(159.5e-6);
+  const automatic=sizeBeam(moment,{...base,allowable:desired,tolerance:5}).channel.automatic;
+  expect(automatic?.profile.number).toBe("20а");
+  expect(automatic?.delta).toBeCloseTo((159.5/167-1)*100,10);
+  expect(automatic?.inBand).toBe(true);
+  const smaller=checkBending(moment,152e-6,desired,5);
+  expect(smaller).toMatchObject({status:"tolerance",inBand:true});
+  expect(smaller.delta).toBeGreaterThan(Math.abs(automatic!.delta));
+  expect(checkBending(17100,1e-4,180e6,5)).toMatchObject({status:"strict",inBand:true});
+  expect(checkBending(17099,1e-4,180e6,5)).toMatchObject({status:"strict",inBand:false});
+  expect(checkBending(18901,1e-4,180e6,5)).toMatchObject({status:"fail",inBand:false});
+  expect(sizeBeam(moment,{...base,tolerance:1}).channel.automatic).toMatchObject({inBand:false,status:"strict"});
+});

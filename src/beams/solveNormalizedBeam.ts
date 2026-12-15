@@ -20,17 +20,28 @@ export function exactOrdinate({q,m,p}:ExactInterval,s:Fraction) {
   return {q:q.add(p.mul(s)),m:m.add(s.mul(q.add(p.mul(s).div(two))))};
 }
 
-export function solveNormalizedBeam(draft:BeamInput<string>) {
+type HingeSide = "left" | "right";
+
+/** Orientation of a virtual couple applied to one member at a released joint. */
+export function solveExactBeam(input:BeamInput<Fraction>, hingeCoupleSide?:HingeSide) {
   try {
-    const input=mapBeam(draft,Fraction.parse,Fraction.parse);
-    return {ok:true as const,solverVersion:NORMALIZED_BEAM_VERSION,input,...solve(input)};
+    return {ok:true as const,solverVersion:NORMALIZED_BEAM_VERSION,input,...solve(input,hingeCoupleSide)};
   } catch(error) {
     return {ok:false as const,solverVersion:NORMALIZED_BEAM_VERSION,
       message:error instanceof Error?error.message:"Ошибка учебного расчёта."};
   }
 }
 
-function solve({length,supports,hinges,loads}:BeamInput<Fraction>) {
+export function solveNormalizedBeam(draft:BeamInput<string>) {
+  try {
+    return solveExactBeam(mapBeam(draft,Fraction.parse,Fraction.parse));
+  } catch(error) {
+    return {ok:false as const,solverVersion:NORMALIZED_BEAM_VERSION,
+      message:error instanceof Error?error.message:"Ошибка учебного расчёта."};
+  }
+}
+
+function solve({length,supports,hinges,loads}:BeamInput<Fraction>, hingeCoupleSide?:HingeSide) {
   const valid=(x:Fraction)=>x.cmp(zero)>=0&&x.cmp(length)<=0;
   const unique=(xs:Fraction[])=>new Set(xs.map(String)).size===xs.length;
   if (length.cmp(zero)<=0) throw new Error("Длина балки должна быть положительной.");
@@ -38,14 +49,16 @@ function solve({length,supports,hinges,loads}:BeamInput<Fraction>) {
   if (!unique(hinges)||hinges.some(x=>!valid(x)||x.zero||x.cmp(length)===0||supports.some(s=>s.fixed&&s.x.cmp(x)===0)))
     throw new Error("Внутренние шарниры должны иметь разные координаты внутри балки вне заделок.");
   if (loads.some(l=>!valid(l.x)||(l.kind==="uniform"&&(!valid(l.end)||l.end.cmp(l.x)<=0))||
-    (l.kind==="couple"&&hinges.some(x=>x.cmp(l.x)===0)))) throw new Error("Проверьте координаты нагрузок. Пара во внутреннем шарнире недопустима.");
+    (l.kind==="couple"&&!hingeCoupleSide&&hinges.some(x=>x.cmp(l.x)===0)))) throw new Error("Проверьте координаты нагрузок. Пара во внутреннем шарнире недопустима.");
 
   const unknowns=supports.flatMap(({x,fixed},support)=>fixed
     ? [{x,kind:"force" as const,support},{x,kind:"couple" as const,support}]
     : [{x,kind:"force" as const,support}]);
   if(unknowns.length!==hinges.length+2) throw new Error("Число реакций должно равняться числу внутренних шарниров плюс два.");
   const moment=(l:BeamLoad<Fraction>,at:Fraction,cut:boolean)=>{
-    if(cut&&l.x.cmp(at)>=0)return zero;
+    if(cut&&l.x.cmp(at)>=0){
+      return l.x.cmp(at)===0&&l.kind==="couple"&&hingeCoupleSide==="left"?l.value:zero;
+    }
     if(l.kind==="couple")return l.value;
     const arm=l.x.sub(at);
     if(l.kind!=="uniform")return l.value.mul(arm);

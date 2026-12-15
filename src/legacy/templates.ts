@@ -33,16 +33,16 @@ const MD = `0 1 1 1 0 0 0 0 0 0
 export function createLegacyTemplate(variant: LegacyVariant): LegacyEditableSet {
   return {
     CN: { name: "model.CN", text: variant === "B" ? B_CN : R_CN },
-    LD: { name: "load.LD", text: LD },
-    MD: { name: "method.MD", text: MD }
+    LD: { name: "model.LD", text: LD },
+    MD: { name: "model.MD", text: MD }
   };
 }
 
 export function createBlankLegacySet(): LegacyEditableSet {
   return {
     CN: { name: "model.CN", text: "" },
-    LD: { name: "load.LD", text: "" },
-    MD: { name: "method.MD", text: "" }
+    LD: { name: "model.LD", text: "" },
+    MD: { name: "model.MD", text: "" }
   };
 }
 

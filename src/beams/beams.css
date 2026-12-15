@@ -24,3 +24,8 @@
 .beam-sizing-controls { display: grid; gap: 12px; }
 .beam-sizing-controls details { margin: 4px 0; }
 .beam-sizing-report p { margin: 6px 0; }
+.beam-scheme-editor > p { margin: 8px 0 0; }
+.beam-scheme-editor svg [role="button"] { cursor: pointer; }
+.beam-scheme-editor svg .beam-figure-selected > :is(path,circle):not([stroke="transparent"]),
+.beam-scheme-editor svg [role="button"]:is(:hover,:focus-visible) > :is(path,circle):not([stroke="transparent"]) { stroke: #246b50; stroke-width: 2; }
+.beam-scheme-editor svg .beam-figure-selected > text { fill: #246b50; font-weight: 700; }

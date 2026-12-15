@@ -1,0 +1,299 @@
+{
+  "schemaVersion": "1.0.0",
+  "appVersion": "0.1.0",
+  "metadata": {
+    "id": "e6ab94b7-ef68-421a-9895-e1f2ad18bb93",
+    "title": "Верещагин · вариант № 12",
+    "description": "Плоский изгиб. Для каждого элемента назначены E и Iₓ из учебного расчёта.",
+    "createdAt": "2026-12-09T21:39:29.154Z",
+    "updatedAt": "2026-12-09T21:39:29.154Z"
+  },
+  "displayUnits": {
+    "length": "m",
+    "force": "kN",
+    "stress": "MPa",
+    "angle": "deg"
+  },
+  "model": {
+    "nodes": [
+      {
+        "x": 0,
+        "y": 0,
+        "id": "node-0",
+        "number": 1
+      },
+      {
+        "x": 1.25,
+        "y": 0,
+        "id": "node-1",
+        "number": 2
+      },
+      {
+        "x": 5,
+        "y": 0,
+        "id": "node-2",
+        "number": 3
+      },
+      {
+        "x": 8.75,
+        "y": 0,
+        "id": "node-3",
+        "number": 4
+      },
+      {
+        "x": 10,
+        "y": 0,
+        "id": "node-4",
+        "number": 5
+      },
+      {
+        "x": 11.25,
+        "y": 0,
+        "id": "node-5",
+        "number": 6
+      },
+      {
+        "x": 12.5,
+        "y": 0,
+        "id": "node-6",
+        "number": 7
+      }
+    ],
+    "elements": [
+      {
+        "id": "element-0",
+        "number": 1,
+        "nodeI": "node-0",
+        "nodeJ": "node-1",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": false,
+          "rotationJ": false
+        }
+      },
+      {
+        "id": "element-1",
+        "number": 2,
+        "nodeI": "node-1",
+        "nodeJ": "node-2",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": false,
+          "rotationJ": false
+        }
+      },
+      {
+        "id": "element-2",
+        "number": 3,
+        "nodeI": "node-2",
+        "nodeJ": "node-3",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": false,
+          "rotationJ": false
+        }
+      },
+      {
+        "id": "element-3",
+        "number": 4,
+        "nodeI": "node-3",
+        "nodeJ": "node-4",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": false,
+          "rotationJ": false
+        }
+      },
+      {
+        "id": "element-4",
+        "number": 5,
+        "nodeI": "node-4",
+        "nodeJ": "node-5",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": true,
+          "rotationJ": false
+        }
+      },
+      {
+        "id": "element-5",
+        "number": 6,
+        "nodeI": "node-5",
+        "nodeJ": "node-6",
+        "materialId": "ei-0",
+        "sectionId": "ei-0",
+        "releases": {
+          "rotationI": false,
+          "rotationJ": false
+        }
+      }
+    ],
+    "materials": [
+      {
+        "id": "24d821e4-59d1-4fec-9a76-ccfb83a64b53",
+        "name": "Сталь",
+        "elasticModulus": 200000000000
+      },
+      {
+        "id": "ei-0",
+        "name": "ei-0",
+        "elasticModulus": 200000000000
+      }
+    ],
+    "sections": [
+      {
+        "id": "288c71a5-cc6e-4acc-95e0-6eecbd917e92",
+        "name": "Швеллер № 20 · ГОСТ 8240-72",
+        "area": 0.00234,
+        "inertiaZ": 0.0000152,
+        "yMinus": 0.1,
+        "yPlus": 0.1,
+        "source": {
+          "kind": "general"
+        }
+      },
+      {
+        "id": "ei-0",
+        "name": "Швеллер № 20 · ГОСТ 8240-72",
+        "area": 0.00234,
+        "inertiaZ": 0.0000152,
+        "yMinus": 0.1,
+        "yPlus": 0.1,
+        "source": {
+          "kind": "general"
+        }
+      }
+    ],
+    "supports": [
+      {
+        "nodeId": "node-1",
+        "ux": true,
+        "uy": true,
+        "rz": false
+      },
+      {
+        "nodeId": "node-3",
+        "ux": false,
+        "uy": true,
+        "rz": false
+      },
+      {
+        "nodeId": "node-6",
+        "ux": false,
+        "uy": true,
+        "rz": false
+      }
+    ]
+  },
+  "loadCases": [
+    {
+      "id": "1b1a508d-5b5e-4de9-b37b-5884786aee05",
+      "name": "Основное",
+      "type": "linear-static",
+      "nodalLoads": [
+        {
+          "id": "nodal-0",
+          "nodeId": "node-0",
+          "fx": 0,
+          "fy": 0,
+          "mz": 28125
+        },
+        {
+          "id": "nodal-1",
+          "nodeId": "node-2",
+          "fx": 0,
+          "fy": -22500,
+          "mz": 0
+        },
+        {
+          "id": "nodal-2",
+          "nodeId": "node-5",
+          "fx": 0,
+          "fy": -22500,
+          "mz": 0
+        }
+      ],
+      "elementLoads": []
+    }
+  ],
+  "analysisSettings": {
+    "analysisType": "linear-static",
+    "activeLoadCaseId": "1b1a508d-5b5e-4de9-b37b-5884786aee05",
+    "solverVersion": null,
+    "singularityTolerance": 1e-12
+  },
+  "beamStudy": {
+    "settings": {
+      "allowable": 180000000,
+      "tolerance": 5,
+      "ratio": 2,
+      "step": 0,
+      "channel": "8240-72",
+      "iBeam": "8239-72",
+      "channelSeries": "",
+      "manualChannel": "20",
+      "manualIBeam": ""
+    },
+    "selected": "8240-72:20",
+    "label": "Верещагин · вариант № 12",
+    "motion": {
+      "x": "9",
+      "kind": "vertical",
+      "direction": -1,
+      "side": "left",
+      "method": "both",
+      "sectionKey": "8240-72:20",
+      "elasticModulus": 200000000000,
+      "inertia": 0.0000152,
+      "zones": [],
+      "span": 7.5,
+      "divisor": 1000,
+      "angleLimit": null
+    },
+    "mode": "exact",
+    "input": {
+      "length": "10",
+      "supports": [
+        {
+          "x": "1",
+          "fixed": false
+        },
+        {
+          "x": "7",
+          "fixed": false
+        },
+        {
+          "x": "10",
+          "fixed": false
+        }
+      ],
+      "hinges": [
+        "8"
+      ],
+      "loads": [
+        {
+          "kind": "couple",
+          "x": "0",
+          "value": "3/2"
+        },
+        {
+          "kind": "force",
+          "x": "4",
+          "value": "-3/2"
+        },
+        {
+          "kind": "force",
+          "x": "9",
+          "value": "-3/2"
+        }
+      ]
+    },
+    "q": 12,
+    "ell": 1.25
+  }
+}

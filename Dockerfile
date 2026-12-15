@@ -7,6 +7,7 @@ RUN npm ci
 
 COPY index.html vite.config.ts tsconfig.json tsconfig.app.json tsconfig.node.json ./
 COPY src ./src
+COPY examples/vereshchagin-variant-12.saprbar.json ./examples/
 
 RUN npm run build
 

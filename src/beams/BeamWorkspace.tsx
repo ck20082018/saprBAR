@@ -1,20 +1,29 @@
-import {useLayoutEffect, useRef, useState, type ReactNode} from "react";
+import {useLayoutEffect, useMemo, useRef, useState, type ReactNode} from "react";
 import {PrecisionSelect,useNumberFormat} from "../display/NumberFormat";
+import {BeamSchemeEditor} from "./BeamSchemeEditor";
 import {BeamGraphics} from "./BeamGraphics";
 import {BeamFeatureDetails,NormalizedDetails} from "./NormalizedDetails";
 import {Fraction} from "./rational";
-import {mapBeam,solveNormalizedBeam,studyBeam,type NormalizedSuccess} from "./solveNormalizedBeam";
+import {mapBeam,solveExactBeam,solveNormalizedBeam,type NormalizedSuccess} from "./solveNormalizedBeam";
 import {BeamMethodology} from "./BeamMethodology";
-import {beamExamples,initialBeamBasis,initialBeamCoefficients,sizingExample} from "./examples";
+import {beamExamples,initialBeamBasis,initialBeamCoefficients} from "./examples";
 import {beamOrdinate, solveBeam, type BeamInput, type BeamInterval, type BeamLoad} from "./solveBeam";
 import {beamFeatures} from "./beamFeatures";
 import {BeamSizingReport,SizingControls} from "./BeamSizing";
-import {checkBending,defaultSizing,profileLabel,sectionNames,sizeBeam,type SizingResult} from "./sizeBeam";
+import {checkBending,defaultSizing,eligibleProfiles,profileLabel,sectionNames,sizeBeam,type SizingResult} from "./sizeBeam";
 import {substituteBeam,type BeamStudy} from "./beamStudy";
 import {beamFrameProject} from "./beamProject";
 import type {Project} from "../model";
 import {downloadProject} from "../editor/projectActions";
+import type {IBeamTransfer} from "../iBeam/iBeamStress";
 import {exportReportPdf} from "../editor/exportReportPdf";
+import {MotionControls} from "./MotionControls";
+import {defaultMotion,type BeamMotionSettings} from "./motionSettings";
+import {solveVirtualWork} from "./virtualWork";
+import {checkVirtualFrame,virtualFrameProject} from "./virtualFrameCheck";
+import {defaultDiagrams,diagramOptions} from "./VirtualDiagrams";
+import {motionLimit,VirtualWorkReport} from "./VirtualWorkReport";
+import {compareSections} from "./motionSizing";
 import reportCss from "./beamReport.css?raw";
 import "./beamReport.css";
 import "./beams.css";
@@ -22,6 +31,13 @@ import "./beams.css";
 const loadNames = {force:"Сила, кН", couple:"Пара, кН·м", uniform:"Равномерная, кН/м"};
 const studyLoadNames = {force:"Коэффициент силы F/(qℓ)",couple:"Коэффициент пары M₀/(qℓ²)",uniform:"Коэффициент нагрузки p/q"};
 const stringBeam=(input:BeamInput)=>mapBeam(input,String,String);
+const draftNumber=(value:string)=>{
+  try {return Fraction.parse(value).number();}catch {return NaN;}
+};
+const sketchCoordinate=(value:number)=>String(Number(value.toPrecision(10)));
+const shiftDraft=(start:string,end:string,position:string)=>
+  Fraction.parse(position).add(Fraction.parse(end).sub(Fraction.parse(start))).toString();
+
 
 function substituteResult(exact:NormalizedSuccess,q:number,ell:number) {
   const force=q*1000*ell, moment=force*ell;
@@ -53,8 +69,8 @@ function Rows({title,button,add,children}: {title:string;button:string;add:()=>v
   return <fieldset><legend>{title}</legend>{children}<button type="button" onClick={add}>{button}</button></fieldset>;
 }
 
-export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: {
-  active:boolean;onClose:()=>void;saved?:BeamStudy|undefined;onOpenProject?:(project:Project)=>void;onPrecision?:(places:number)=>void;
+export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision,onIBeam,onLegacyExport}: {
+  active:boolean;onClose:()=>void;saved?:BeamStudy|undefined;onOpenProject?:(project:Project)=>void;onPrecision?:(places:number)=>void;onIBeam?:(data:IBeamTransfer)=>void;onLegacyExport?:(project:Project)=>void;
 }) {
   const [example,setExample]=useState(0);
   const [methodologyLabel,setMethodologyLabel]=useState(saved?.label??"");
@@ -76,6 +92,37 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
   const generation=useRef(0);
   const [pdfBusy,setPdfBusy]=useState(false);
   const [pdfError,setPdfError]=useState("");
+  const [motion,setMotion]=useState<BeamMotionSettings>(saved?.motion??defaultMotion);
+  const [motionRequest,setMotionRequest]=useState<string|null>(saved?.motion?"initial":null);
+  const [diagrams,setDiagrams]=useState(defaultDiagrams);
+  const [recommend,setRecommend]=useState(false);
+  const [spanPick,setSpanPick]=useState<number|"start"|null>(null);
+  const [editorRevision,resetEditor]=useState(0);
+  const [previous,setPrevious]=useState<{input:BeamInput;draft:BeamInput<string>;normalized:boolean;q:number;ell:number;label:string}|null>(null);
+  function openEditor(){
+    resetEditor(version=>version+1);
+  }
+  function markEdited(){
+    setMethodologyLabel(label=>!label?"Пользовательская схема":label.startsWith("Копия · ")||label==="Пользовательская схема"?label:`Копия · ${label}`);
+  }
+  function editDraft(next:BeamInput<string>){setDraft(next);markEdited();}
+  function editInput(next:BeamInput){setInput(next);markEdited();}
+  function startBlank(){
+    setPrevious({input,draft,normalized,q,ell,label:methodologyLabel});
+    const empty={supports:[],hinges:[],loads:[]};
+    if(normalized)setDraft({...empty,length:"4"});
+    else setInput({...empty,length:4});
+    setMethodologyLabel("Пользовательская схема");
+    setBasisError("");setSpanPick(null);
+    openEditor();
+  }
+  function restorePrevious(){
+    if(!previous)return;
+    setInput(previous.input);setDraft(previous.draft);setNormalized(previous.normalized);
+    setQ(previous.q);setEll(previous.ell);setMethodologyLabel(previous.label);
+    setBasisError("");setSpanPick(null);setPrevious(null);
+    openEditor();
+  }
   const inputKey=JSON.stringify(input);
   const exactKey=JSON.stringify(draft);
   const exactResult=exactSolution?.key===exactKey?exactSolution.result:undefined;
@@ -93,8 +140,24 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
     plotReactions.every(r=>Number.isFinite(r.value));
   const peak=exact?{x:exact.peak.x.number(),m:exact.peak.m.number()}:result?.ok?result.peak:undefined;
   const features=peak&&plotValid?beamFeatures(plotIntervals,peak,exact):{zeros:[],boundaryZeros:[],zeroRanges:[],extrema:[],ranges:[],peaks:[]};
-  const graphics=(view:"all"|"scheme"|"epures"="all")=>plotValid
-    ?<BeamGraphics input={plotInput} intervals={plotIntervals} reactions={plotReactions} exact={exact} features={features} view={view}/>:null;
+  let marked:number|undefined;
+  try {marked=Fraction.parse(motion.x).number();}catch { /* Incomplete text input. */ }
+  function pickMotion(x:number) {
+    if(spanPick!==null){
+      if(spanPick==="start")setSpanPick(x);
+      else {
+        const length=Math.abs(x-spanPick)*(normalized?ell:1);
+        if(Number.isFinite(length)&&length>0)setMotion(m=>({...m,span:length}));
+        setSpanPick(null);
+      }
+      return;
+    }
+    const position=exact?.intervals.find(i=>i.x.number()===x)?.x??(exact?.input.length.number()===x?exact?.input.length:undefined);
+    setMotion(m=>({...m,x:position?.toString()??String(x)}));
+  }
+  const graphics=(view:"all"|"scheme"|"epures"="all",interactive=false)=>plotValid
+    ?<BeamGraphics input={plotInput} intervals={plotIntervals} reactions={plotReactions} exact={exact} features={features} view={view}
+      {...(interactive?{onPick:pickMotion,target:marked}:{})}/>:null;
   const reportEpures=plotValid&&<section className="beam-report-graphics">
     <h2>{result?.ok?"Расчётная схема и эпюры Q и M":"Эпюры Q и M"}</h2>
     {graphics(result?.ok?"all":"epures")}
@@ -111,15 +174,92 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
   const suitable=sizing?.sections.filter(section=>section.status!=="fail")??[];
   const accepted=applied?.context===sizingContext?suitable.find(section=>section.key===applied.id):undefined;
   const picked=suitable.find(section=>section.key===choice)??sizing?.best??suitable[0];
+  const motionSections=useMemo(()=>{
+    if(!sizing||!result?.ok)return [];
+    if(settings.laboratoryOnly)return sizing.solids;
+    const moment=result.peak.m;
+    return [...sizing.solids,...(["channel","iBeam"] as const).flatMap(kind=>eligibleProfiles(settings,kind).map(profile=>({
+      profile,kind,key:`${profile.standard}:${profile.number}`,...profile,efficiency:profile.wx/profile.area,
+      ...checkBending(moment,profile.wx,settings.allowable,settings.tolerance),
+    })))];
+  },[sizing,result,settings]);
+  const automaticMotionSection=accepted??picked;
+  const motionSection=motionSections.find(s=>s.key===motion.sectionKey)??(motion.sectionKey===""?automaticMotionSection:undefined);
+  const motionSettings={...motion,inertia:motionSection?.ix??motion.inertia};
+  const motionBasis=normalized&&hasBasis?{q,ell}:undefined;
+  const motionReal=useMemo(()=>{
+    if(normalized)return exact;
+    if(!canExport)return undefined;
+    const solved=solveExactBeam(mapBeam(input,v=>Fraction.parse(String(v)),v=>Fraction.parse(String(v))));
+    return solved.ok?solved:undefined;
+  },[normalized,exact,canExport,input]);
+  const motionKey=JSON.stringify([normalized,normalized?exactKey:inputKey,motionBasis,motionSettings]);
+  const motionCalculation=useMemo(()=>{
+    if((motionRequest!==motionKey&&motionRequest!=="initial")||!motionReal||(normalized&&!hasBasis))return undefined;
+    try {
+      const current:BeamMotionSettings=JSON.parse(motionKey)[3];
+      const basis:{q:number;ell:number}|undefined=normalized?{q,ell}:undefined;
+      const limit=motionLimit(current);
+      if(limit!==null&&(!Number.isFinite(limit)||limit<=0))throw new Error("Допустимое перемещение должно быть положительным.");
+      if(!current.zones.length&&current.inertia<=0)throw new Error("Выберите сечение или введите положительный Iₓ.");
+      const work=solveVirtualWork(motionReal,current,basis?{q:basis.q*1000,ell:basis.ell}:undefined);
+      let frame:{value?:number;message?:string};
+      try {frame=checkVirtualFrame(work,current,basis);}
+      catch(error){frame={message:error instanceof Error?error.message:"Ошибка расчёта МКЭ."};}
+      return {work,frame,limit};
+    } catch(error) {
+      return {error:error instanceof Error?error.message:"Расчёт перемещения завершился ошибкой."};
+    }
+  },[motionRequest,motionKey,motionReal,normalized,hasBasis,q,ell]);
+  const motionResult=motionCalculation&&"work" in motionCalculation?motionCalculation:undefined;
+  const recommendations=recommend&&sizing&&motionResult?.work&&!motion.zones.length&&motionResult.limit!==null&&result?.ok
+    ?compareSections(motionResult.work,motion.elasticModulus,motionResult.limit,result.peak.m,settings,sizing.sections):undefined;
+  const motionReport=(short:boolean,staticReport=false)=>motionResult?.work&&<VirtualWorkReport work={motionResult.work} frame={motionResult.frame}
+    settings={motionSettings} basis={motionBasis} options={diagrams} compact={short} staticReport={staticReport} recommendations={recommendations}/>;
   const sizingReport=sizing&&result?.ok?<BeamSizingReport result={sizing} settings={settings} moment={result.peak.m} applied={accepted}/>:null;
 
-  function transferBeam(open:boolean){
+  const canExportMotionModel=!!motionSection&&!motionSettings.zones.length&&motionSettings.inertia===motionSection.ix;
+  function saveMotionProject(action:"json"|"legacy"){
+    if(action==="legacy"&&(!canExportMotionModel||!onLegacyExport))return;
+    if(!motionResult?.work)return;
+    try{
+      const studyMotion={...motionSettings,inertia:motionSettings.inertia||motionSettings.zones[0]?.inertia||0,
+        elasticModulus:motionSettings.elasticModulus||motionSettings.zones[0]?.elasticModulus||0};
+      const common={settings,selected:accepted?.key??motionSection?.key??"",label:methodologyLabel,motion:studyMotion};
+      const study:BeamStudy=normalized?{...common,mode:"exact",input:draft,q,ell}:{...common,mode:"si",input};
+      const initial=motionSection?beamFrameProject(study,motionSection):undefined;
+      const project=virtualFrameProject(motionResult.work,studyMotion,motionBasis,initial);
+      project.metadata.title=study.label||"Балка · метод Верещагина";
+      project.metadata.description="Плоский изгиб. Для каждого элемента назначены E и Iₓ из учебного расчёта."+
+        (motionSection?"":" Для ручного Iₓ площадь в модели рамы остаётся служебной.");
+      project.beamStudy=study;
+      if(action==="legacy")onLegacyExport?.(project);
+      else downloadProject(project);
+    }catch(error){setPdfError(error instanceof Error?error.message:"Не удалось сохранить расчёт.");}
+  }
+
+  function transferIBeam(){
+    if(!result?.ok||!onIBeam)return;
+    const shear=result.intervals.reduce((max,interval)=>{
+      const end=beamOrdinate(interval,interval.end-interval.x).q;
+      const endpoint=Math.abs(end)>Math.abs(interval.q)?{value:end,x:interval.end}:{value:interval.q,x:interval.x};
+      return Math.abs(endpoint.value)>Math.abs(max.value)?endpoint:max;
+    },{value:0,x:0});
+    const section=[accepted,picked,sizing?.iBeam.selected].find(s=>s?.kind==="iBeam"&&s.profile.standard==="8239-72");
+    const common={settings,selected:section?.key??"",label:methodologyLabel};
+    const beam:BeamStudy=normalized?{...common,mode:"exact",input:draft,q,ell}:{...common,mode:"si",input};
+    onIBeam({moment:result.peak.m,momentX:result.peak.x,shear:shear.value,shearX:shear.x,allowableSigma:settings.allowable,beam,
+      ...(section?.kind==="iBeam"?{profile:section.profile.number}:{})});
+  }
+
+  function transferBeam(action:"open"|"json"|"legacy"){
     if(!accepted)return;
     const common={settings,selected:accepted.key,label:methodologyLabel};
     const study:BeamStudy=normalized?{...common,mode:"exact",input:draft,q,ell}:{...common,mode:"si",input};
     try{
       const project=beamFrameProject(study,accepted);
-      if(open&&onOpenProject)onOpenProject(project);
+      if(action==="open"&&onOpenProject)onOpenProject(project);
+      else if(action==="legacy"&&onLegacyExport)onLegacyExport(project);
       else downloadProject(project);
     }catch(error){setPdfError(error instanceof Error?error.message:"Не удалось перенести балку.");}
   }
@@ -128,6 +268,7 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
   function switchMode(next:boolean) {
     if(next===normalized)return;
     setBasisError("");
+    setSpanPick(null);
     if(next){
       if(conversion.current?.input===input){
         const saved=conversion.current;
@@ -140,7 +281,7 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
     } else {
       const saved=conversion.current;
       if(saved?.draft===draft&&saved.q===q&&saved.ell===ell&&saved.input===input){
-        setNormalized(false);
+        setNormalized(false);openEditor();
         return;
       }
       if(!hasBasis){
@@ -157,14 +298,18 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
         return;
       }
     }
-    setNormalized(next);
+    setNormalized(next);openEditor();
   }
 
   useLayoutEffect(()=>{
     setPdfBusy(false);
     setPdfError("");
     return ()=>{generation.current++;};
-  },[active,inputKey,exactKey,solution,exactSolution,normalized,q,ell,showSubstitution,methodologyLabel,settings,modulus,compact,accepted?.key,places]);
+  },[active,inputKey,exactKey,solution,exactSolution,normalized,q,ell,showSubstitution,methodologyLabel,settings,modulus,compact,accepted?.key,places,motionKey,motionRequest,diagrams,recommend]);
+
+  useLayoutEffect(()=>{
+    if(motionRequest==="initial"&&motionCalculation)setMotionRequest(motionKey);
+  },[motionRequest,motionCalculation,motionKey]);
 
   async function downloadPdf() {
     if (!report.current||!canExport||pdfBusy) return;
@@ -172,7 +317,7 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
     setPdfBusy(true);
     setPdfError("");
     try {
-      await exportReportPdf(report.current,"RGR-beam.pdf",()=>generation.current===version);
+      await exportReportPdf(report.current,"RGR-beam.pdf",()=>generation.current===version,!!motionResult?.work);
     } catch {
       if (generation.current===version) setPdfError("Не удалось создать PDF. Повторите попытку или скачайте HTML.");
     } finally {
@@ -200,29 +345,22 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
         <label>Режим расчёта<select value={normalized?"exact":"si"} onChange={e=>switchMode(e.target.value==="exact")}>
           <option value="exact">В долях qℓ</option><option value="si">Численный (СИ)</option>
         </select></label>
-        {normalized&&<button type="button" onClick={()=>{
-          setDraft(studyBeam);setQ(NaN);setEll(NaN);setExactSolution(undefined);setMethodologyLabel("");setBasisError("");setShowSubstitution(false);
-        }}>Учебный пример с максимумом 209/128</button>}
       </div>
-      <button type="button" onClick={()=>{
-        setDraft(sizingExample);setQ(12);setEll(1.25);setNormalized(true);setExactSolution(undefined);
-        setSettings(defaultSizing);setApplied(undefined);setChoice("");setShowSubstitution(false);
-        setBasisError("");setMethodologyLabel("РГР · вариант № 12");
-      }}>Загрузить вариант № 12 с подбором</button>
       {basisError&&<p role="alert">{basisError}</p>}
       <BeamMethodology onLoad={(next,label,study)=>{
+        openEditor();
         const coefficients=stringBeam(study.input);
         setInput(next);setSolution(undefined);setMethodologyLabel(label);
         setDraft(coefficients);setQ(study.q);setEll(study.length);setExactSolution(undefined);setShowSubstitution(false);
         conversion.current={input:next,draft:coefficients,q:study.q,ell:study.length};
       }}/>
-      {methodologyLabel&&<p role="status">Загружено задание · {methodologyLabel}</p>}
+      {methodologyLabel&&<p role="status">{methodologyLabel}</p>}
       {!normalized&&<div className="beam-row">
         <label>Пример из Word<select value={example} onChange={event=>{
           const index=Number(event.target.value);
-          setExample(index);setInput(beamExamples[index]!.input);setSolution(undefined);setMethodologyLabel("");
+          openEditor();setExample(index);setInput(beamExamples[index]!.input);setSolution(undefined);setMethodologyLabel("");
         }}>{beamExamples.map(({name},i)=><option key={name} value={i}>{name}</option>)}</select></label>
-        <button type="button" onClick={()=>{setInput(beamExamples[example]!.input);setSolution(undefined);setMethodologyLabel("");}}>Восстановить пример</button>
+        <button type="button" onClick={()=>{openEditor();setInput(beamExamples[example]!.input);setSolution(undefined);setMethodologyLabel("");}}>Восстановить пример</button>
       </div>}
       {normalized?<div className="beam-row">
         <NumberField label="q, кН/м (необязательно)" value={q} onChange={setQ}/>
@@ -231,26 +369,36 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
           onChange={event=>setShowSubstitution(event.target.checked)}/>Показать численную подстановку реакций и ординат</label>
       </div>:null}
       <p>Координата x отсчитывается слева. Силы вверх и пары против часовой стрелки положительны.</p>
-      {normalized?<BeamFields input={draft} setInput={setDraft} Field={FractionField} coordinateUnit=" / ℓ"
+      <div className="beam-row">{normalized?
+        <FractionField label="Длина / ℓ" value={draft.length} onChange={length=>editDraft({...draft,length})}/>:
+        <NumberField label="Длина, м" value={input.length} onChange={length=>editInput({...input,length})}/>}</div>
+      {normalized?<BeamSchemeEditor key={editorRevision} input={draft} change={editDraft} toNumber={draftNumber}
+        fromNumber={sketchCoordinate} shift={shiftDraft} loadUnit="1" coefficients={draft} onBlank={startBlank}
+        {...(previous?{onRestore:restorePrevious}:{})}/>:
+        <BeamSchemeEditor key={editorRevision} input={input} change={editInput} toNumber={value=>value}
+          fromNumber={value=>value} shift={(start,end,position)=>position+(end-start)} loadUnit={1000} onBlank={startBlank}
+          {...(previous?{onRestore:restorePrevious}:{})}/>}
+      {normalized?<BeamFields input={draft} setInput={editDraft} Field={FractionField} coordinateUnit=" / ℓ"
         names={studyLoadNames} empty="0" midpoint={value=>{try{return Fraction.parse(value).div(new Fraction(2n)).toString();}catch{return "0";}}}/>
-        :<BeamFields input={input} setInput={setInput} Field={NumberField} coordinateUnit=", м"
+        :<BeamFields input={input} setInput={editInput} Field={NumberField} coordinateUnit=", м"
           names={loadNames} empty={0} midpoint={value=>value/2}/>}
       <button className="primary" type="submit">Рассчитать балку</button>
     </form>
-    {!normalized&&!result?.ok&&graphics()}
     {((!normalized&&solution&&!result)||(normalized&&exactSolution&&!exactResult))&&<p role="status">Исходные данные изменились. Выполните расчёт повторно.</p>}
     {(normalized?exactResult:result)?.ok===false&&<p role="alert">{(normalized?exactResult:result)?.message}</p>}
     {canExport&&<section className="beam-results" aria-label="Результаты расчёта балки">
       <div className="beam-row">
         <button type="button" className="primary" disabled={pdfBusy} onClick={downloadPdf}>{pdfBusy?"Создание PDF…":"Скачать PDF"}</button>
         <button type="button" onClick={downloadHtml}>Скачать HTML</button>
+        <a href="#beam-scheme-editor">Редактировать схему</a>
+        {onIBeam&&result?.ok&&<button type="button" onClick={transferIBeam}>Передать усилия в «Двутавр»</button>}
         <label>Отчёт<select value={compact?"short":"full"} onChange={e=>setCompact(e.target.value==="short")}>
           <option value="full">Полный</option><option value="short">Краткий</option>
         </select></label>
         {onPrecision&&<PrecisionSelect value={places} onChange={onPrecision}/>}
       </div>
       {pdfError&&<p role="alert">{pdfError}</p>}
-      {graphics()}
+      {graphics("all",!!motionReal)}
       {exact&&!plotValid&&<p role="alert">Коэффициенты выходят за численный диапазон построения схемы и эпюр.</p>}
       {exact&&<NormalizedDetails result={exact} features={features}/>}
       {exact&&!hasBasis&&<p>Для подбора сечений задайте положительные q и ℓ.</p>}
@@ -276,6 +424,7 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
       {!exact&&result?.ok&&<BeamFeatureDetails features={features} normalized={false}/>}
       {result?.ok&&<>
         <SizingControls settings={settings} onChange={setSettings}/>
+        {onLegacyExport&&!accepted&&<p>Для экспорта балки CN/LD/MD примените одно из сечений.</p>}
         {sizingError&&<p role="alert">{sizingError}</p>}
         {sizingReport}
         {!!suitable.length&&<div className="beam-row">
@@ -285,9 +434,38 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
             </option>)}
           </select></label>
           <button type="button" onClick={()=>picked&&setApplied({id:picked.key,context:sizingContext})}>Применить сечение к балке</button>
-          {accepted&&<><button type="button" onClick={()=>transferBeam(false)}>Скачать проект балки</button>
-            {onOpenProject&&<button type="button" onClick={()=>transferBeam(true)}>Открыть балку отдельным проектом в редакторе</button>}</>}
+          {accepted&&<><button type="button" onClick={()=>transferBeam("json")}>Скачать проект балки</button>
+            {onLegacyExport&&<button type="button" onClick={()=>transferBeam("legacy")}>Редактор и экспорт CN/LD/MD</button>}
+            {onOpenProject&&<button type="button" onClick={()=>transferBeam("open")}>Открыть балку отдельным проектом в редакторе</button>}</>}
         </div>}
+      </>}
+      {motionReal&&<>
+        <MotionControls settings={motion} onChange={setMotion} real={motionReal} sections={motionSections}
+          automatic={automaticMotionSection} ell={normalized?ell:undefined} ready={!normalized||hasBasis}
+          onRun={()=>{setMotionRequest(motionKey);setSpanPick(null);}}/>
+        {motion.kind==="vertical"&&(!normalized||hasBasis)&&<div className="beam-row">
+          <button type="button" onClick={()=>setSpanPick(spanPick===null?"start":null)}>{spanPick===null?"Задать пролёт по двум точкам на схеме":"Отменить выбор пролёта"}</button>
+          {spanPick!==null&&<p role="status">{spanPick==="start"?"Щёлкните на схеме начало пролёта.":"Щёлкните на схеме конец пролёта."}</p>}
+        </div>}
+        {motionRequest&&motionRequest!=="initial"&&motionRequest!==motionKey&&<p role="status">Обновите расчёт перемещений после изменения исходных данных.</p>}
+        {motionCalculation?.error&&<p role="alert">{motionCalculation.error}</p>}
+        {motionResult?.work&&<>
+          <fieldset className="motion-display"><legend>Показывать на эпюрах Верещагина</legend>
+            {(Object.keys(diagramOptions) as (keyof typeof diagramOptions)[]).map(key=><label className="inline-check" key={key}>
+              <input type="checkbox" checked={diagrams[key]} onChange={e=>setDiagrams({...diagrams,[key]:e.target.checked})}/>{diagramOptions[key]}
+            </label>)}
+          </fieldset>
+          <div className="beam-row">
+            <button type="button" onClick={()=>saveMotionProject("json")}>Скачать проект с расчётом перемещений</button>
+            {onLegacyExport&&canExportMotionModel&&<button type="button" onClick={()=>saveMotionProject("legacy")}>Экспорт модели Верещагина CN/LD/MD</button>}
+            {sizing&&!motion.zones.length&&motionResult.limit!==null&&<button type="button" onClick={()=>setRecommend(!recommend)}>
+              {recommend?"Скрыть подбор по жёсткости":"Подобрать сечение с учётом прочности и жёсткости"}
+            </button>}
+          </div>
+          {onLegacyExport&&!canExportMotionModel&&<p>Для CN/LD/MD модели перемещений выберите одно сечение с действительными A и Iₓ по всей балке.</p>}
+          {motion.zones.length>0&&<p>Для подбора по жёсткости задайте единые E и Iₓ. При заданных по участкам EI выполняется проверка текущей модели.</p>}
+          {motionReport(compact)}
+        </>}
       </>}
     </section>}
     {canExport&&<div hidden>
@@ -327,11 +505,12 @@ export function BeamWorkspace({active,onClose,saved,onOpenProject,onPrecision}: 
         {exact&&hasBasis&&result?.ok===false&&<p>Численная подстановка: {result.message}</p>}
         {result?.ok&&<>
         <h2>Проверка прочности при изгибе</h2>
-        <p>Допускаемое напряжение {n(allowable/1e6)} МПа, допуск {n(tolerance)} %
+        <p>Допускаемое напряжение {n(allowable/1e6)} МПа, допуск {tolerance>0?"±":""}{n(tolerance)} %
           {Number.isFinite(modulus)&&`, W = ${n(modulus)} см³`}.</p>
         <BeamStrength moment={Math.abs(result.peak.m)} allowable={allowable/1e6} modulus={modulus} tolerance={tolerance}/>
         </>}
         {sizing&&result?.ok&&<BeamSizingReport result={sizing} settings={settings} moment={result.peak.m} applied={accepted} compact={compact}/>}
+        {motionReport(compact,true)}
       </article>
     </div>}
   </section>;
@@ -387,10 +566,9 @@ function BeamFields<T>({input,setInput,Field,coordinateUnit,names,empty,midpoint
   coordinateUnit:string;names:Record<BeamLoad["kind"],string>;empty:T;midpoint:(length:T)=>T;
 }) {
   return <>
-    <Field label={`Длина${coordinateUnit}`} value={input.length} onChange={length=>setInput({...input,length})}/>
       <div className="beam-inputs">
         <Rows title="Опоры" button="Добавить опору" add={()=>setInput({...input,supports:[...input.supports,{x:input.length,fixed:false}]})}>
-          {input.supports.map((support,i)=><div className="beam-row" key={i}>
+          {input.supports.map((support,i)=><div className="beam-row" key={i} data-beam-field={`support:${i}`}>
             <Field label={`x опоры ${i+1}${coordinateUnit}`} value={support.x}
               onChange={x=>setInput({...input,supports:input.supports.map((s,j)=>j===i?{...s,x}:s)})}/>
             <label>Тип опоры {i+1}<select value={String(support.fixed)}
@@ -400,7 +578,7 @@ function BeamFields<T>({input,setInput,Field,coordinateUnit,names,empty,midpoint
           </div>)}
         </Rows>
         <Rows title="Внутренние шарниры" button="Добавить шарнир" add={()=>setInput({...input,hinges:[...input.hinges,midpoint(input.length)]})}>
-          {input.hinges.map((x,i)=><div className="beam-row" key={i}>
+          {input.hinges.map((x,i)=><div className="beam-row" key={i} data-beam-field={`hinge:${i}`}>
             <Field label={`x шарнира ${i+1}${coordinateUnit}`} value={x}
               onChange={value=>setInput({...input,hinges:input.hinges.map((h,j)=>j===i?value:h)})}/>
             <button type="button" aria-label={`Удалить шарнир ${i+1}`} onClick={()=>setInput({...input,hinges:input.hinges.filter((_,j)=>j!==i)})}>Удалить</button>
@@ -410,7 +588,7 @@ function BeamFields<T>({input,setInput,Field,coordinateUnit,names,empty,midpoint
       <Rows title="Нагрузки" button="Добавить нагрузку" add={()=>setInput({...input,loads:[...input.loads,{kind:"force",x:empty,value:empty}]})}>
         {input.loads.map((load,i)=>{
           const update=(next:BeamLoad<T>)=>setInput({...input,loads:input.loads.map((l,j)=>j===i?next:l)});
-          return <div className="beam-row" key={i}>
+          return <div className="beam-row" key={i} data-beam-field={`load:${i}`}>
             <label>Нагрузка {i+1}<select value={load.kind} onChange={event=>{
               const kind=event.target.value as BeamLoad["kind"];
               update(kind==="uniform"?{kind,x:load.x,end:input.length,value:empty}:{kind,x:load.x,value:empty});

@@ -1,0 +1,19 @@
+.i-beam-workspace { padding: clamp(12px, 3vw, 24px); }
+.i-beam-fields, .i-beam-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin: 14px 0; }
+.i-beam-fields label { display: grid; gap: 5px; }
+.i-beam-fields input { width: 100%; }
+.i-beam-sheet { max-width: 930px; background: white; }
+.i-beam-report h2 { font-size: 1.3em; margin: 0 0 .45em; }
+.i-beam-report h3 { font-size: 1em; margin: .7em 0 .25em; }
+.i-beam-report p { margin: 0 0 .35em; }
+.i-beam-properties span { white-space: nowrap; }
+.i-beam-diagrams { display: block; width: 100%; height: auto; margin: 10px 0 4px; }
+.i-beam-report .i-beam-caption { font-size: .85em; }
+.i-beam-caption a { color: inherit; }
+.i-beam-report-block { break-inside: avoid; }
+.i-beam-factor { display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 16px; }
+.i-beam-factor label { display: inline-flex; align-items: center; gap: 6px; }
+.i-beam-factor input { width: 7em; }
+:is(.rgr-pdf-stage, .html2pdf__container) .i-beam-report { font: 10.5pt/1.26 "Times New Roman",serif; }
+:is(.rgr-pdf-stage, .html2pdf__container) .i-beam-diagrams { width: 97%; }
+:is(.rgr-pdf-stage, .html2pdf__container) .i-beam-screen-only { display: none; }

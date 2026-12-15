@@ -1,11 +1,12 @@
 import { validateProject, type Project } from "../model";
 import { importLegacyFiles } from "./importLegacy";
+import {formatLegacyFiles,type LegacyTextFormat} from "./formattedLegacy";
 import type { LegacyEditableSet } from "./templates";
 
 export interface LegacyExportProperties { thermalExpansion: number; tensionMPa: number; compressionMPa: number }
 
 /** Documented B numeric profile, SI; see docs/file-formats.md. */
-export function exportLegacySI(project: Project, basename = project.legacyExport?.basename ?? "MODEL", density: number | undefined = project.legacyExport?.density, properties: LegacyExportProperties | undefined = project.legacyExport): LegacyEditableSet {
+export function exportLegacySI(project: Project, basename = project.legacyExport?.basename ?? "MODEL", density: number | undefined = project.legacyExport?.density, properties: LegacyExportProperties | undefined = project.legacyExport, format:LegacyTextFormat="numeric"): LegacyEditableSet {
   if (density === undefined || !Number.isFinite(density) || density <= 0) throw new Error("Укажите положительную плотность Ro из задания или исходного CN, кг/м³. SAPR-BAR отклоняет Ro=0; в JSON плотности нет.");
   if (!properties || !Number.isFinite(properties.thermalExpansion) || properties.thermalExpansion <= 0) throw new Error("Укажите положительный коэффициент aT, 1/К, из задания или исходного CN. SAPR-BAR отклоняет aT=0.");
   if (![properties.tensionMPa,properties.compressionMPa].every(v=>Number.isFinite(v)&&v>0&&Number.isFinite(v*1e6))) throw new Error("Укажите положительные допускаемые напряжения Sp и Sc, МПа, из задания.");
@@ -29,22 +30,29 @@ export function exportLegacySI(project: Project, basename = project.legacyExport
     ...es.map(e => {
       const m = materials.find(m => m.id === e.materialId)!;
       const s = sections.find(s => s.id === e.sectionId)!;
+      // For the lab beam the section geometry comes directly from the selected solid.
+      if(project.beamStudy?.settings.laboratoryOnly&&s.source.kind==="circular")
+        return [2,m.elasticModulus,density,properties.thermalExpansion,s.source.diameter,s.source.innerDiameter,0,0,properties.tensionMPa*1e6,properties.compressionMPa*1e6];
+      if(project.beamStudy?.settings.laboratoryOnly&&s.source.kind==="rectangle")
+        return [3,m.elasticModulus,density,properties.thermalExpansion,s.source.width,s.source.height,0,0,properties.tensionMPa*1e6,properties.compressionMPa*1e6];
       // Original preprocessor rejects XC[1][6] >= 0: y− is a signed coordinate.
       return [1,m.elasticModulus,density,properties.thermalExpansion,s.area,s.inertiaZ,-s.yMinus,s.yPlus,properties.tensionMPa*1e6,properties.compressionMPa*1e6];
     }), ...released.map(e => [elementIndex.get(e.id)!,Number(e.releases.rotationI),Number(e.releases.rotationJ)])];
   const ld: number[][] = [[supports.length,load.nodalLoads.length,load.elementLoads.length,0],
     ...supports.map(s => [nodeIndex.get(s.nodeId)!,Number(s.ux),Number(s.uy),Number(s.rz),0,0,0]),
-    ...load.nodalLoads.map(l => [nodeIndex.get(l.nodeId)!,l.fx,l.fy,l.mz]),
+    // LD uses clockwise-positive nodal moments (GOLOLAB4, docs/file-formats.md).
+    ...load.nodalLoads.map(l => [nodeIndex.get(l.nodeId)!,l.fx,l.fy,-l.mz]),
     ...load.elementLoads.map(l => [elementIndex.get(l.elementId)!,l.qx,l.qy,0,0])];
   const serialize = (rows: number[][], cnFile=false) => rows.map((row,i) => row.map((n,j) => {
     if (!Number.isFinite(n)) throw new Error("Не удалось сформировать конечное число или ссылку.");
     return cnFile && i>=1+ns.length+es.length && i<1+ns.length+2*es.length && j===3 ? n.toExponential() : String(n);
   }).join(" ")).join("\r\n") + "\r\n";
-  const files: LegacyEditableSet = {
+  const numericFiles: LegacyEditableSet = {
     CN: {name:`${basename}.CN`,text:serialize(cn,true)},
     LD: {name:`${basename}.LD`,text:serialize(ld)},
     MD: {name:`${basename}.MD`,text:"1e-8 1.0 1.0 1.0 0 0 0 0 9.81 0\r\n1 0 0 0 0 0 0 0 0 1\r\n"}
   };
+  const files=format==="formatted"?formatLegacyFiles(numericFiles):numericFiles;
   const check=importLegacyFiles(files.CN,files.LD,files.MD,{variant:"B",unitSystem:"SI"});
   if(!check.ok)throw new Error(`Не удалось проверить созданный комплект: ${check.issues.map(x=>x.message).join(" ")}`);
   if(check.report.blockers.length)throw new Error(`Созданный комплект не допускает поддерживаемый расчёт: ${check.report.blockers.map(x=>x.message).join(" ")}`);

@@ -10,6 +10,8 @@
 !tsconfig.node.json
 !src
 !src/**
+!examples
+!examples/vereshchagin-variant-12.saprbar.json
 !deploy
 !deploy/**
 

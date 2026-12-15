@@ -17,11 +17,12 @@ beforeEach(async()=>{
 });
 afterEach(async()=>{await act(async()=>root.unmount());vi.restoreAllMocks();});
 async function open(source:string){
- const file=document.querySelector<HTMLInputElement>('.file-actions input[type=file]')!;
+ const file=document.querySelector<HTMLInputElement>('.app-header input[type=file]')!;
  Object.defineProperty(file,'files',{value:[{name:'section27.json',text:async()=>source}],configurable:true});
  await act(async()=>file.dispatchEvent(new Event('change',{bubbles:true})));
 }
 it('основная кнопка JSON открывает сечение 27 и рассчитывает его без замены стержневого проекта',async()=>{
+ await open(JSON.stringify(exampleProject));
  await open(fixture);
  expect(document.querySelector('.message')!.textContent).toContain('Открыто сечение');
  expect(document.querySelector<HTMLSelectElement>('select[aria-label="Схема сечения"]')!.value).toBe('27');

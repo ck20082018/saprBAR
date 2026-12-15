@@ -1,3 +1,4 @@
+import {formatLegacyFile} from "./formattedLegacy";
 import { useState } from "react";
 import { RecordReader, type NumericRecord } from "./parser";
 import type { LegacyInputFile, LegacyVariant } from "./types";
@@ -117,6 +118,11 @@ export function StructuredLegacyEditor({ kind, file, variant, elementCount, onCh
   const group = groups.find((item) => item.key === active) ?? groups[0]!;
   const fixedSingleRecord = kind === "MD" && ["PZ", "IZ"].includes(group.key);
   const fixedMSCount = kind === "MD" && group.key === "MS";
+  const saveGroups = (next:Group[]) => {
+    const text=serialize(kind,next,variant);
+    const decorated=variant==="B"&&file.text.trimStart().startsWith(kind+":");
+    onChange(decorated?formatLegacyFile(kind,{name:file.name,text}).text:text);
+  };
   const changeCell = (rowIndex: number, columnIndex: number, value: string) => {
     const next = groups.map((item) => ({ ...item, rows: item.rows.map((row) => [...row]) }));
     const selected = next.find((item) => item.key === group.key)!;
@@ -127,7 +133,7 @@ export function StructuredLegacyEditor({ kind, file, variant, elementCount, onCh
       const hasSC = selected.rows.length > 0 && selected.rows.every((row) => row[2] !== 0);
       sc.rows = hasSC ? Array.from({ length: selected.rows.length }, (_, index) => sc.rows[index] ?? Array(5).fill(0)) : [];
     }
-    onChange(serialize(kind, next, variant));
+    saveGroups(next);
   };
   const addRow = () => {
     if (kind === "CN" && group.key === "SC" && variant === "R") {
@@ -136,25 +142,25 @@ export function StructuredLegacyEditor({ kind, file, variant, elementCount, onCh
       if (!xc.rows.length) return;
       xc.rows.forEach((row, index) => { row[2] = index + 1; });
       next.find((item) => item.key === "SC")!.rows = Array.from({ length: xc.rows.length }, (_, index) => group.rows[index] ?? Array(5).fill(0));
-      onChange(serialize(kind, next, variant));
+      saveGroups(next);
       return;
     }
     const next = groups.map((item) => item.key === group.key ? { ...item, rows: [...item.rows, Array(item.fields.length).fill(0)] } : item);
     if (kind === "CN" && group.key === "XC" && variant === "R") {
       next.find((item) => item.key === "SC")!.rows = [];
     }
-    onChange(serialize(kind, next, variant));
+    saveGroups(next);
   };
   const removeRow = (rowIndex: number) => {
     if (kind === "CN" && group.key === "SC" && variant === "R") {
       const next = groups.map((item) => ({ ...item, rows: item.rows.map((row) => [...row]) }));
       next.find((item) => item.key === "XC")!.rows.forEach((row) => { row[2] = 0; });
       next.find((item) => item.key === "SC")!.rows = [];
-      onChange(serialize(kind, next, variant));
+      saveGroups(next);
       return;
     }
     const next = groups.map((item) => item.key === group.key ? { ...item, rows: fixedSingleRecord ? [] : item.rows.filter((_, index) => index !== rowIndex) } : item);
-    onChange(serialize(kind, next, variant));
+    saveGroups(next);
   };
   return <div className="structured-editor">
     <nav className="structured-tabs" aria-label={`Разделы ${kind}`}>

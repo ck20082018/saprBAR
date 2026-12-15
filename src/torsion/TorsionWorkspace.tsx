@@ -1,9 +1,12 @@
+import {LegacyImportDialog} from "../legacy/LegacyImportDialog";
+import type {LegacyEditableSet} from "../legacy/templates";
 import {useLayoutEffect,useRef,useState} from "react";
 import {layouts,variants,tableShaft} from "./catalog";
 import {solveTorsion,type Shaft,type TorsionResult} from "./solve";
 import {exportReportPdf} from "../editor/exportReportPdf";
 import {SchemePicker,TopologyEditor} from "./ShaftEditor";
 import {TorsionReport,type TorsionReportAppearance} from "./TorsionReport";
+import {exportShaftLegacy} from "./shaftLegacyProject";
 import css from "./torsion.css?raw";
 import "./torsion.css";
 
@@ -60,6 +63,7 @@ export function TorsionWorkspace({active,onClose}:{active:boolean;onClose:()=>vo
   const [shaft,setShaft]=useState(()=>tableShaft(variants[26]!));
   const [appearance,setAppearance]=useState<TorsionReportAppearance>("standard");
   const [result,setResult]=useState<TorsionResult>(),[error,setError]=useState(""),[busy,setBusy]=useState(false);
+  const [legacyFiles,setLegacyFiles]=useState<LegacyEditableSet>();
   const ref=useRef<HTMLElement>(null),generation=useRef(0);
   useLayoutEffect(()=>{setBusy(false);return ()=>{generation.current++;};},[active,shaft,result,appearance]);
   function update(s:Shaft){setShaft(s);setResult(undefined);setError("");setCustom(true);}
@@ -79,6 +83,19 @@ export function TorsionWorkspace({active,onClose}:{active:boolean;onClose:()=>vo
       }
     }catch{if(generation.current===token)setError("Не удалось сохранить отчёт. Повторите попытку.");}
     finally{if(generation.current===token)setBusy(false);}
+  }
+  function exportLegacy(edit=false){
+    if(!result)return;
+    try{
+      const archive=exportShaftLegacy(shaft,result,`TOR${variant}S${scheme}`);
+      if(edit){setLegacyFiles(archive.files);setError("");return;}
+      const url=URL.createObjectURL(new Blob([archive.bytes],{type:"application/zip"}));
+      const link=document.createElement("a");link.href=url;link.download=archive.name;link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),0);
+      setError("");
+    }catch(err){
+      setError(err instanceof Error?err.message:"Не удалось сохранить CN, LD и MD.");
+    }
   }
   if(!active)return null;
   return <section className="panel torsion-work"><div className="panel-title"><h1>Кручение</h1><button onClick={onClose}>Вернуться в редактор</button></div>
@@ -110,9 +127,15 @@ export function TorsionWorkspace({active,onClose}:{active:boolean;onClose:()=>vo
       </label>
       <button disabled={busy} onClick={()=>download(true)}>{busy?"Создание PDF…":"Скачать PDF"}</button>
       <button disabled={busy} onClick={()=>download(false)}>Скачать HTML</button>
+      <button onClick={()=>exportLegacy()}>Скачать CN, LD и MD (ZIP)</button>
+      <button onClick={()=>exportLegacy(true)}>Редактор CN, LD и MD</button>
     </div>
+      <p>ZIP содержит эквивалентную осевую модель при итоговом диаметре. В настольном САПР‑БАР
+        выберите СИ. Числа N в Н соответствуют Mк в Н·м, uₓ в м — φ в рад, а осевое
+        напряжение в МПа — τ в МПа.</p>
       <TorsionReport reportRef={ref} shaft={shaft} result={result} title={title} appearance={appearance}
         namedNodes={custom ? undefined : layouts[scheme-1]!.nodes}/>
     </>}
+    {legacyFiles&&<LegacyImportDialog initialFiles={legacyFiles} initialUnitSystem="SI" onClose={()=>setLegacyFiles(undefined)}/>}
   </section>;
 }

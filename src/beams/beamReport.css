@@ -45,3 +45,31 @@
 .beam-source-link:any-link { color: inherit; text-decoration: underline; }
 .beam-sizing-table td:last-child { min-width: 5em; }
 .beam-sizing-table tr { break-inside: avoid; }
+.virtual-work-report { margin-top: 16px; }
+.beam-report .virtual-work-report { break-before: page; }
+.virtual-work-report .motion-method > h3 { margin: 10px 0 5px; }
+.beam-report .motion-method > h3 { break-before: page; }
+.virtual-work-report .motion-graphics { max-width: 880px; }
+.virtual-work-report .motion-graphics figure { margin: 0 0 5px; }
+.virtual-work-report .motion-graphics svg { display: block; width: 100%; font-size: 13px; overflow: visible; }
+.virtual-work-report .motion-layer-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .85em; }
+.virtual-work-report .motion-layer-legend :is(span,button) { white-space: nowrap; }
+.virtual-work-report .motion-layer-legend button {
+  font: inherit; color: inherit; background: none; border: 0; padding: 2px 3px; cursor: pointer;
+}
+.virtual-work-report .motion-layer-legend button.motion-layer-active { color: #326999; background: #e8f1fa; }
+.virtual-work-report .motion-layer-legend svg { width: 25px; display: inline-block; }
+.virtual-work-report .motion-substitution { break-inside: avoid; margin-block: 8px; }
+.virtual-work-report .motion-table caption { text-align: left; font-weight: bold; margin: 6px 0 3px; }
+.virtual-work-report .motion-table td { white-space: normal; }
+.virtual-work-report .motion-row-button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
+.virtual-work-report :is(th,td) { vertical-align: middle; }
+.beam-report .motion-table :is(td, th) { background: white; color: #171717; white-space: normal; padding: 2px; font-size: 8pt; }
+.beam-report .motion-table tr { break-inside: avoid; }
+.beam-results .motion-current :is(td,th) { background: #dceaf8; }
+.motion-controls { margin-top: 24px; }
+.motion-display { display: flex; flex-wrap: wrap; column-gap: 14px; margin-block: 14px; }
+.motion-pick { cursor: crosshair; }
+.beam-report .motion-calculation, .beam-report .motion-summary { break-before: page; }
+.beam-report .motion-graphics > p { break-inside: avoid; }
+.beam-report .motion-graphics { width: 92%; margin-inline: auto; }

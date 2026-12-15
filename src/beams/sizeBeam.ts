@@ -6,6 +6,7 @@ export interface SizingSettings {
   allowable: number; tolerance: number; ratio: number; step: number;
   channel: ChannelStandard; iBeam: IBeamStandard; channelSeries: string;
   manualChannel: string; manualIBeam: string;
+  laboratoryOnly?: boolean;
 }
 export const defaultSizing: SizingSettings = {
   allowable:180e6,tolerance:0,ratio:2,step:0,
@@ -21,7 +22,8 @@ export function checkBending(moment: number, wx: number, allowable: number, tole
   const delta = (stress/allowable-1)*100;
   const within = (limit:number) => Number.isFinite(stress)&&stress/limit<=1+8*Number.EPSILON;
   const status: "strict"|"tolerance"|"fail" = within(allowable)?"strict":within(allowable*(1+tolerance/100))?"tolerance":"fail";
-  return {stress,delta,status};
+  const inBand = Number.isFinite(stress)&&Math.abs(stress/allowable-1)<=tolerance/100+8*Number.EPSILON;
+  return {stress,delta,status,inBand};
 }
 
 function evaluated(properties: SectionProperties, moment: number, settings: SizingSettings) {
@@ -36,7 +38,9 @@ function selectRolled(moment: number, settings: SizingSettings, family: "channel
   const all=eligibleProfiles(settings,family).map(profile=>({
     profile,kind:family,key:`${profile.standard}:${profile.number}`,...evaluated(profile,moment,settings)
   })).sort((a,b)=>a.area-b.area||a.wx-b.wx);
-  const automatic=all.find(p=>p.status!=="fail");
+  const admissible=all.filter(p=>p.status!=="fail");
+  const automatic=(settings.tolerance>0?admissible.filter(p=>p.inBand)
+    .sort((a,b)=>Math.abs(a.delta)-Math.abs(b.delta)||a.area-b.area)[0]:undefined)??admissible[0];
   const requested=family==="channel"?settings.manualChannel:settings.manualIBeam;
   const selected=all.find(p=>p.profile.number===requested)??automatic;
   const rejected=all.filter(p=>p.status==="fail"&&(!automatic||p.area<automatic.area)).at(-1);
@@ -63,7 +67,7 @@ export function sizeBeam(moment: number, settings: SizingSettings) {
     return {kind,key:kind,min,minH:k*min,...result};
   });
   const channel=selectRolled(moment,settings,"channel"), iBeam=selectRolled(moment,settings,"iBeam");
-  const sections=[...solids,...[channel.selected,iBeam.selected].filter(v=>v!==undefined)];
+  const sections=[...solids,...(settings.laboratoryOnly?[]:[channel.selected,iBeam.selected].filter(v=>v!==undefined))];
   // For zero bending any positive area passes. Strength does not specify a solid minimum.
   const best=required===0?undefined:sections.reduce<(typeof sections)[number]|undefined>(
     (current,row)=>row.status!=="fail"&&(!current||row.efficiency>current.efficiency)?row:current,undefined

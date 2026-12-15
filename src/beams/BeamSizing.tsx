@@ -56,6 +56,10 @@ export function SizingControls({settings,onChange}:{settings:SizingSettings;onCh
   }
   return <div className="beam-sizing-controls">
     <div className="beam-row">
+      <label>Сечения для подбора<select value={settings.laboratoryOnly?"lab":"all"}
+        onChange={event=>onChange({...settings,laboratoryOnly:event.target.value==="lab"})}>
+        <option value="all">Все сечения</option><option value="lab">Лабораторная · круг, квадрат, прямоугольник</option>
+      </select></label>
       {numberField("ratio","Отношение h/b")}
       {numberField("step","Шаг округления вверх, мм (0 — без округления)",.001)}
       <label>Допуск по напряжению<select value={toleranceChoice} onChange={e=>{
@@ -64,12 +68,12 @@ export function SizingControls({settings,onChange}:{settings:SizingSettings;onCh
         if(option!=="custom")onChange({...settings,tolerance:Number(option)});
       }}>
         <option value="0">0 % (без превышения)</option>
-        <option value="5">5 %</option>
+        <option value="5">±5 %</option>
         <option value="custom">Задать вручную</option>
       </select></label>
-      {toleranceChoice==="custom"&&numberField("tolerance","Допуск превышения, %")}
+      {toleranceChoice==="custom"&&numberField("tolerance","Допуск ±, %")}
     </div>
-    <div className="beam-row">
+    {!settings.laboratoryOnly&&<><div className="beam-row">
       <label>Сортамент швеллеров<select value={settings.channel} onChange={e=>onChange({...settings,
         channel:e.target.value as SizingSettings["channel"],channelSeries:"",manualChannel:""})}>
         {channelStandards.map(id=><option key={id} value={id}>ГОСТ {id}</option>)}
@@ -102,7 +106,7 @@ export function SizingControls({settings,onChange}:{settings:SizingSettings;onCh
       </div>
       <p>ГОСТ {settings[table]}. {reference.scope}. Позиций в каталоге {catalog[settings[table]].length}.</p>
       {found.length?<ProfileTable profiles={found}/>:<p>Профили с таким номером не найдены.</p>}
-    </details>
+    </details></>}
   </div>;
 }
 
@@ -118,15 +122,19 @@ export function BeamSizingReport({result:r,settings:s,moment,applied,compact=fal
   const requiredSI=r.required>=1e-6&&r.required<1
     ?r.required.toFixed(12).replace(/0+$/,"").replace(".",",")
     :r.required===0?"0":<>{n(Number(mantissa))} · 10<sup>{Number(exponent)}</sup></>;
-  const delta=(v:number)=>n(Math.abs(v)<=800*Number.EPSILON?0:v);
+  const delta=(v:number)=>Math.abs(v)<=800*Number.EPSILON?"0":`${v>0?"+":""}${n(v)}`;
+  const band=(v:SizedSection)=>s.tolerance>0&&v.status==="strict"
+    ?v.inBand?" В пределах диапазона.":" Напряжение ниже диапазона.":"";
+
   const stressText=(v:SizedSection)=><>σ<sub>max</sub> = <Ratio top={<>|M|<sub>max</sub></>} bottom={<>W<sub>x</sub></>}/>
     {" = "}<Ratio top={<>{n(Math.abs(moment)/1000)} · 10³</>} bottom={<>{n(v.wx*cm3)} · 10⁻⁶</>}/>
-    {" Па = "}{n(v.stress/1e6)} МПа. Δ = {delta(v.delta)} %. {statusNames[v.status]}.</>;
+    {" Па = "}{n(v.stress/1e6)} МПа. Δ = {delta(v.delta)} %. {statusNames[v.status]}.{band(v)}</>;
   return <section className="beam-sizing-report" aria-label="Результаты подбора сечений">
     <h2>Подбор сечений</h2>
     <p>Постоянное сечение. Проверка нормальных напряжений при плоском изгибе вокруг оси x–x.
-      [σ] = {n(allowable)} МПа. Допуск δ = {n(s.tolerance)} %. Предельное напряжение с допуском
-      {" "}{n(allowable*(1+s.tolerance/100))} МПа.</p>
+      [σ] = {n(allowable)} МПа. {s.tolerance>0?<>Допуск δ = ±{n(s.tolerance)} %. Диапазон подбора
+      {" "}{n(Math.max(0,allowable*(1-s.tolerance/100)))}–{n(allowable*(1+s.tolerance/100))} МПа.
+      {" "}Δ = (σ/[σ] − 1) · 100 %. Напряжение ниже диапазона означает запас прочности.</>:<>Допуск δ = 0 %.</>}</p>
     <p>σ<sub>max</sub> = |M|<sub>max</sub>/W<sub>x</sub> ≤ [σ] ⇒ W<sub>x,тр</sub> = <Ratio top={<>|M|<sub>max</sub></>} bottom="[σ]"/>
       {" = "}<Ratio top={<>{n(Math.abs(moment)/1000)} · 10³ Н·м</>} bottom={<>{n(allowable)} · 10⁶ Па</>}/>
       {" = "}{requiredSI} м³ = <strong>{n(r.required*cm3)} см³</strong>.
@@ -145,14 +153,16 @@ export function BeamSizingReport({result:r,settings:s,moment,applied,compact=fal
         {" "}A = {n(v.area*cm2)} см², Iₓ = {n(v.ix*cm4)} см⁴, Wₓ = Iₓ/(h/2) = {n(v.wx*cm3)} см³.</p>
       <p>{stressText(v)}</p>
     </div>)}
-    {(["channel","iBeam"] as const).map(family=>{
+    {!s.laboratoryOnly&&(["channel","iBeam"] as const).map(family=>{
       const {selected,automatic,rejected}=r[family];
       const reference=profileReference(s[family]);
       return <div className="beam-sizing-step" key={family}>
         <h3>{sectionNames[family]} · ГОСТ {s[family]}</h3>
         <p>{reference.scope}{family==="channel"&&s.channelSeries?`, серия ${s.channelSeries}`:""}.
           {" "}<a className="beam-source-link" href={reference.source}>Источник таблицы</a></p>
-        <p>{automatic?`Автоподбор по минимальной площади: ${profileLabel(automatic.profile)}.`:"В выбранном сортаменте нет подходящего профиля."}</p>
+        <p>{automatic?<>{s.tolerance>0
+          ?automatic.inBand?"Ближе всего к [σ] в заданном диапазоне":"За пределами диапазона подходит профиль с наименьшей площадью"
+          :"Автоподбор по минимальной площади"} — {profileLabel(automatic.profile)}.</>:"В выбранном сортаменте нет подходящего профиля."}</p>
         {rejected&&<p>{automatic?"Ближайший по площади меньший профиль":"Наибольший по площади из отклонённых"} {profileLabel(rejected.profile)}.
           Wₓ = {n(rejected.wx*cm3)} см³, σ<sub>max</sub> = {n(rejected.stress/1e6)} МПа,
           Δ = {delta(rejected.delta)} % &gt; δ = {n(s.tolerance)} %.</p>}
@@ -164,13 +174,13 @@ export function BeamSizingReport({result:r,settings:s,moment,applied,compact=fal
     <h3>Сравнение сечений</h3>
     <div className="beam-table"><table className="beam-sizing-table"><thead><tr>
       {["№","Сечение","Размеры / профиль","Wₓ, см³","A, см²","Iₓ, см⁴","Wₓ/A, см","σ, МПа","Δ, %","Проверка"].map(s=><th key={s}>{s}</th>)}
-    </tr></thead><tbody>{order.map((kind,i)=>{
+    </tr></thead><tbody>{order.filter(kind=>!s.laboratoryOnly||kind!=="channel"&&kind!=="iBeam").map((kind,i)=>{
       const v=r.sections.find(section=>section.kind===kind);
       return <tr key={kind}>
         <td>{i+1}</td><th scope="row">{v&&<SectionIcon section={v}/>} {sectionNames[kind]}</th>
         {v?<><td>{describe(v)}</td>
           {[v.wx*cm3,v.area*cm2,v.ix*cm4,v.efficiency*cm,v.stress/1e6].map((value,j)=><td key={j}>{n(value)}</td>)}<td>{delta(v.delta)}</td>
-          <td>{statusNames[v.status]}</td></>:<td colSpan={8}>{kind==="channel"||kind==="iBeam"?"Подходящий профиль отсутствует":"Минимальный размер не определяется"}</td>}
+          <td>{statusNames[v.status]}.{band(v)}</td></>:<td colSpan={8}>{kind==="channel"||kind==="iBeam"?"Подходящий профиль отсутствует":"Минимальный размер не определяется"}</td>}
       </tr>;
     })}</tbody></table></div>
     {r.best&&<p><strong>Оптимальное сечение по Wₓ/A</strong> — {sectionNames[r.best.kind].toLowerCase()} {describe(r.best)}.
@@ -181,12 +191,13 @@ export function BeamSizingReport({result:r,settings:s,moment,applied,compact=fal
   </section>;
 }
 
-export function RolledSectionInspector({profile,onClose}:{profile:RolledProfile;onClose:()=>void}){
+export function RolledSectionInspector({profile,onClose,onLegacyExport}:{profile:RolledProfile;onClose:()=>void;onLegacyExport?:()=>void}){
   return <div className="modal-backdrop"><section className="panel legacy-dialog" role="dialog" aria-modal="true" aria-label="Табличное сечение">
     <div className="panel-title"><h2>{sectionNames[profile.family]} {profileLabel(profile)}</h2><button onClick={onClose}>Закрыть</button></div>
     <div className="legacy-body">
       <p>Свойства в редакторе взяты из сортамента. Ось x–x соответствует локальной z стержня.</p>
       <ProfileTable profiles={[profile]}/>
+      {onLegacyExport&&<button type="button" onClick={onLegacyExport}>Экспорт модели CN/LD/MD</button>}
       <p><a className="beam-source-link" href={profile.source}>Источник таблицы</a></p>
     </div>
   </section></div>;
